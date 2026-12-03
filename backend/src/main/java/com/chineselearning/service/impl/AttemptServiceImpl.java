@@ -228,7 +228,7 @@ public class AttemptServiceImpl implements AttemptService {
         var content = rows.stream().map(row -> mapper.question(row, pinned.get(row.getQuestionVersionId()),
             saved.get(row.getId()), submitted)).toList();
         return new AttemptDetail(attempt.getId(), attempt.getStatus(), config(attempt).path("currentPosition").asInt(1),
-            content, submitted ? summary(attempt, rows.size(), saved) : null);
+            questions.findLevelNames(attempt.getId()), content, submitted ? summary(attempt, rows.size(), saved) : null);
     }
 
     private Map<UUID, AttemptAnswer> answersFor(List<AttemptQuestion> rows) {

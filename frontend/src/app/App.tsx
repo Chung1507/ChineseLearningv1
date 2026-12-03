@@ -1,11 +1,31 @@
 import { useState } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ConfigProvider, Flex, Result, Tag } from 'antd'
-import { BrowserRouter, Link, Route, Routes } from 'react-router'
+import { BrowserRouter, Link, Route, Routes, useMatch } from 'react-router'
 import { LessonsPage, LevelsPage, VocabularyPage } from '../features/knowledge/KnowledgePages'
-import { PracticeConfigurationPage, PracticePlaceholder } from '../features/practice/PracticePages'
+import { PracticeConfigurationPage } from '../features/practice/PracticePages'
+import { PracticePage, PracticeResultPage, ResumePracticeLink } from '../features/practice/PracticePage'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } })
+
+function SiteHeader({ levels, lessons, items }: { levels: number; lessons: number; items: number }) {
+  const practice = useMatch('/practice/:attemptId')
+  const configuration = useMatch('/practice/configure')
+  const practicing = Boolean(practice && !configuration)
+  return (
+    <header className="site-header">
+      <Flex className="page-width header-content" wrap gap={12} align="center" justify="space-between">
+        {practicing ? <span className="brand">ChineseLearning</span> : <Link className="brand" to="/">ChineseLearning</Link>}
+        {!practicing && <Flex wrap gap={8} aria-live="polite">
+          <Tag>{levels} cấp độ đã chọn</Tag>
+          <Tag>{lessons} bài đã chọn</Tag>
+          <Tag>{items} từ đã chọn</Tag>
+          {levels + lessons + items > 0 && <Link to="/practice/configure">Cấu hình luyện tập</Link>}
+        </Flex>}
+      </Flex>
+    </header>
+  )
+}
 
 function updateSelection(current: ReadonlyMap<string, string>, entries: [string, string][], checked: boolean) {
   const next = new Map(current)
@@ -25,26 +45,19 @@ export default function App() {
     <ConfigProvider theme={{ token: { colorPrimary: '#a53b27', borderRadius: 10 } }}>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
-          <header className="site-header">
-            <Flex className="page-width header-content" wrap gap={12} align="center" justify="space-between">
-              <Link className="brand" to="/">ChineseLearning</Link>
-              <Flex wrap gap={8} aria-live="polite">
-                <Tag>{levelIds.size} cấp độ đã chọn</Tag>
-                <Tag>{lessonIds.size} bài đã chọn</Tag>
-                <Tag>{itemIds.size} từ đã chọn</Tag>
-                {(levelIds.size + lessonIds.size + itemIds.size > 0) &&
-                  <Link to="/practice/configure">Cấu hình luyện tập</Link>}
-              </Flex>
-            </Flex>
-          </header>
+          <SiteHeader levels={levelIds.size} lessons={lessonIds.size} items={itemIds.size} />
           <main className="page-width page-content">
             <Routes>
-              <Route path="/" element={<LevelsPage selectedIds={levelIds}
-                setSelected={(id, checked, label) => setLevelIds(current => updateSelection(current, [[id, label]], checked))} />} />
+              <Route path="/" element={<Flex vertical gap={12}>
+                <ResumePracticeLink />
+                <LevelsPage selectedIds={levelIds}
+                  setSelected={(id, checked, label) => setLevelIds(current => updateSelection(current, [[id, label]], checked))} />
+              </Flex>} />
               <Route path="/practice/configure" element={<PracticeConfigurationPage
                 scope={{ levelIds: [...levelIds.keys()], lessonIds: [...lessonIds.keys()], itemIds: [...itemIds.keys()] }}
                 labels={{ levels: [...levelIds.values()], lessons: [...lessonIds.values()], items: [...itemIds.values()] }} />} />
-              <Route path="/practice/:attemptId" element={<PracticePlaceholder />} />
+              <Route path="/practice/:attemptId" element={<PracticePage />} />
+              <Route path="/practice/:attemptId/result" element={<PracticeResultPage />} />
               <Route path="/levels/:levelId/lessons" element={
                 <LessonsPage
                   selectedIds={lessonIds}

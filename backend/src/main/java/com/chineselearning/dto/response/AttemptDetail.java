@@ -9,7 +9,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.chineselearning.grading.GradingStatus;
 import tools.jackson.databind.JsonNode;
 
-public record AttemptDetail(UUID attemptId, String status, int currentPosition, List<Question> questions,
+public record AttemptDetail(UUID attemptId, String status, int currentPosition, List<String> levelNames, List<Question> questions,
                             Summary summary) {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Question(UUID questionId, int position, QuestionResponse content, String status,

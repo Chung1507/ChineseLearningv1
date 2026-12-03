@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, Button, Card, Flex, InputNumber, Radio, Result, Spin, Tag, Typography } from 'antd'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { ApiError, apiRequest } from '../../lib/api'
 import { initializeGuestSession } from '../../lib/guestSession'
 
@@ -55,7 +55,7 @@ export function PracticeConfigurationPage({ scope, labels }: {
     setActiveAttemptId(undefined)
     try {
       const attempt = await sendConfiguration<CreatedAttempt>('/attempts', scope, count)
-      navigate(`/practice/${attempt.attemptId}`, { state: { questionCount: attempt.questionCount } })
+      navigate(`/practice/${attempt.attemptId}`)
     } catch (error) {
       setCreationError(error instanceof Error ? error.message : 'Không thể tạo bài luyện.')
       if (error instanceof ApiError && error.problem.code === 'ACTIVE_ATTEMPT_EXISTS') {
@@ -125,12 +125,4 @@ export function PracticeConfigurationPage({ scope, labels }: {
       </Card>
     </>
   )
-}
-
-export function PracticePlaceholder() {
-  const { attemptId } = useParams()
-  const { state } = useLocation()
-  const count = typeof state?.questionCount === 'number' ? `${state.questionCount} câu · ` : ''
-  return <Result title="Bài luyện tập đã sẵn sàng" subTitle={`${count}Mã bài ${attemptId}`}
-    extra={<Link to="/">Về danh sách HSK</Link>} />
 }
