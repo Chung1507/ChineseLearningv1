@@ -203,16 +203,3 @@ function PracticeEditor({ attempt, question }: { attempt: Attempt; question: Pra
     </Flex>
   )
 }
-
-export function PracticeResultPage() {
-  const { attemptId = '' } = useParams()
-  const attempt = useQuery(practiceQuery(attemptId))
-  if (attempt.isPending) return <Skeleton active aria-label="Đang tải kết quả" />
-  if (attempt.isError) return <AttemptError error={attempt.error} retry={() => void attempt.refetch()} />
-  if (attempt.data.status === 'IN_PROGRESS') return <Navigate to={`/practice/${attemptId}`} replace />
-  const summary = attempt.data.summary
-  if (!summary) return <Empty description="Bài luyện tập chưa có kết quả." />
-  return <Result status="success" title="Đã nộp bài luyện tập"
-    subTitle={`${summary.earnedScore}/${summary.maxScore} điểm · ${summary.scorePercentage}% · ${summary.unanswered} câu chưa trả lời`}
-    extra={<Link to="/">Về danh sách HSK</Link>} />
-}

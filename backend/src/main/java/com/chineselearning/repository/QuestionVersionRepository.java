@@ -20,13 +20,15 @@ public interface QuestionVersionRepository extends Repository<QuestionVersion, U
     @Query(value = """
         SELECT version.id AS "versionId", CAST(jsonb_build_object(
             'lessons', COALESCE((
-                SELECT jsonb_agg(jsonb_build_object('id', lesson.id, 'title', lesson.title) ORDER BY lesson.id)
+                SELECT jsonb_agg(jsonb_build_object('id', lesson.id, 'title', lesson.title,
+                    'levelName', level.name) ORDER BY level.level_no, lesson.lesson_no)
                 FROM question_lesson link JOIN lesson ON lesson.id = link.lesson_id
+                JOIN hsk_level level ON level.id = lesson.level_id
                 WHERE link.question_version_id = version.id
             ), CAST('[]' AS jsonb)),
             'items', COALESCE((
                 SELECT jsonb_agg(jsonb_build_object('id', item.id, 'hanzi', item.hanzi,
-                    'meaningVi', item.meaning_vi) ORDER BY item.id)
+                    'pinyin', item.pinyin, 'meaningVi', item.meaning_vi) ORDER BY item.id)
                 FROM question_item link JOIN knowledge_item item ON item.id = link.item_id
                 WHERE link.question_version_id = version.id
             ), CAST('[]' AS jsonb))
@@ -41,6 +43,8 @@ public interface QuestionVersionRepository extends Repository<QuestionVersion, U
         FROM question_version version
         WHERE version.review_status = 'APPROVED'
           AND (:skill = '' OR version.skill = :skill)
+          AND (cardinality(CAST(:questionIds AS uuid[])) = 0
+               OR version.question_id = ANY(CAST(:questionIds AS uuid[])))
           AND version.type = ANY(CAST(:types AS text[]))
           AND EXISTS (
               SELECT 1
@@ -71,6 +75,7 @@ public interface QuestionVersionRepository extends Repository<QuestionVersion, U
         @Param("lessonIds") UUID[] lessonIds,
         @Param("itemIds") UUID[] itemIds,
         @Param("types") String[] types,
-        @Param("skill") String skill
+        @Param("skill") String skill,
+        @Param("questionIds") UUID[] questionIds
     );
 }

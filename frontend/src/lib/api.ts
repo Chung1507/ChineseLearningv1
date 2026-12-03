@@ -1,6 +1,6 @@
 export class ApiError extends Error {
   readonly status: number
-  readonly problem: { detail?: string; code?: string; attemptId?: string; availableCount?: number }
+  readonly problem: { detail?: string; code?: string; attemptId?: string; availableCount?: number; unavailableQuestionIds?: string[] }
 
   constructor(
     status: number,

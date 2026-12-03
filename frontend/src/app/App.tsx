@@ -4,7 +4,8 @@ import { ConfigProvider, Flex, Result, Tag } from 'antd'
 import { BrowserRouter, Link, Route, Routes, useMatch } from 'react-router'
 import { LessonsPage, LevelsPage, VocabularyPage } from '../features/knowledge/KnowledgePages'
 import { PracticeConfigurationPage } from '../features/practice/PracticePages'
-import { PracticePage, PracticeResultPage, ResumePracticeLink } from '../features/practice/PracticePage'
+import { PracticePage, ResumePracticeLink } from '../features/practice/PracticePage'
+import { ResultPage } from '../features/result/ResultPage'
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } })
 
@@ -57,7 +58,7 @@ export default function App() {
                 scope={{ levelIds: [...levelIds.keys()], lessonIds: [...lessonIds.keys()], itemIds: [...itemIds.keys()] }}
                 labels={{ levels: [...levelIds.values()], lessons: [...lessonIds.values()], items: [...itemIds.values()] }} />} />
               <Route path="/practice/:attemptId" element={<PracticePage />} />
-              <Route path="/practice/:attemptId/result" element={<PracticeResultPage />} />
+              <Route path="/practice/:attemptId/result" element={<ResultPage />} />
               <Route path="/levels/:levelId/lessons" element={
                 <LessonsPage
                   selectedIds={lessonIds}

@@ -4,10 +4,13 @@ import java.util.UUID;
 
 import com.chineselearning.dto.request.AttemptUpdate;
 import com.chineselearning.dto.request.PracticeConfiguration;
+import com.chineselearning.dto.request.RetryAttempt;
 import com.chineselearning.dto.response.AttemptDetail;
 import com.chineselearning.dto.response.AttemptResponse;
 import com.chineselearning.dto.response.AttemptResponse.Availability;
+import com.chineselearning.dto.response.ResultReport;
 import com.chineselearning.service.AttemptService;
+import com.chineselearning.service.ResultReportService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -27,9 +30,23 @@ import static com.chineselearning.controller.GuestSessionController.COOKIE_NAME;
 @RequestMapping("/api/v1/attempts")
 public class AttemptController {
     private final AttemptService attempts;
+    private final ResultReportService reports;
 
-    public AttemptController(AttemptService attempts) {
+    public AttemptController(AttemptService attempts, ResultReportService reports) {
         this.attempts = attempts;
+        this.reports = reports;
+    }
+
+    @GetMapping("/{id}/result")
+    public ResultReport result(@CookieValue(name = COOKIE_NAME, required = false) String token, @PathVariable UUID id) {
+        return reports.get(token, id);
+    }
+
+    @PostMapping("/{id}/retry")
+    @ResponseStatus(HttpStatus.CREATED)
+    public AttemptResponse retry(@CookieValue(name = COOKIE_NAME, required = false) String token, @PathVariable UUID id,
+                                 @Valid @RequestBody RetryAttempt input) {
+        return attempts.retry(token, id, input);
     }
 
     @PostMapping("/preview")

@@ -42,6 +42,8 @@ public class Attempt {
 
     public UUID getId() { return id; }
     public String getStatus() { return status; }
+    public String getMode() { return mode; }
+    public Instant getStartedAt() { return startedAt; }
     public String getConfigSnapshot() { return configSnapshot; }
     public Instant getFinishedAt() { return finishedAt; }
     public BigDecimal getEarnedScore() { return earnedScore; }

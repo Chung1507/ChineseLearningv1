@@ -20,12 +20,13 @@ class SecurityConfig {
                     "/api/v1/levels/{id}/lessons", "/api/v1/lessons/{id}",
                     "/api/v1/lessons/{id}/items").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/attempts/active", "/api/v1/attempts/{id}",
-                    "/api/v1/attempts/{id}/questions/{questionId}").permitAll()
+                    "/api/v1/attempts/{id}/questions/{questionId}", "/api/v1/attempts/{id}/result").permitAll()
                 .requestMatchers(HttpMethod.PUT, "/api/v1/attempts/{id}/answers/{questionId}",
                     "/api/v1/attempts/{id}/progress").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/v1/attempts/preview", "/api/v1/attempts",
                     "/api/v1/attempts/{id}/answers/{questionId}/confirm",
-                    "/api/v1/attempts/{id}/submit", "/api/v1/attempts/{id}/cancel").permitAll()
+                    "/api/v1/attempts/{id}/submit", "/api/v1/attempts/{id}/cancel",
+                    "/api/v1/attempts/{id}/retry").permitAll()
                 .anyRequest().denyAll())
             .build();
     }

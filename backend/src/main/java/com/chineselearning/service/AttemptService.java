@@ -5,11 +5,13 @@ import java.util.UUID;
 
 import com.chineselearning.dto.request.AttemptUpdate;
 import com.chineselearning.dto.request.PracticeConfiguration;
+import com.chineselearning.dto.request.RetryAttempt;
 import com.chineselearning.dto.response.AttemptDetail;
 import com.chineselearning.dto.response.AttemptResponse;
 
 public interface AttemptService {
     AttemptResponse create(String guestToken, PracticeConfiguration config);
+    AttemptResponse retry(String guestToken, UUID id, RetryAttempt input);
     AttemptResponse.Availability preview(String guestToken, PracticeConfiguration config);
     Optional<AttemptDetail> active(String guestToken);
     AttemptDetail get(String guestToken, UUID id);

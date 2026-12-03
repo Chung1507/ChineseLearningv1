@@ -46,11 +46,14 @@ public class AttemptMapper {
         if (!answer.isConfirmed()) {
             throw new IllegalStateException("Feedback requires a confirmed answer");
         }
+        return new AttemptDetail.Feedback(answer.getGradingStatus(), answer.getEarnedScore(), row.getMaxScore(),
+            correctAnswer(version), version.getExplanation());
+    }
+
+    public JsonNode correctAnswer(QuestionVersion version) {
         String field = answerField(version.getType());
         JsonNode key = questions.readObject(version.getAnswerKey(), "answer key");
-        JsonNode correctAnswer = json.createObjectNode().set(field, key.path(field));
-        return new AttemptDetail.Feedback(answer.getGradingStatus(), answer.getEarnedScore(), row.getMaxScore(),
-            correctAnswer, version.getExplanation());
+        return json.createObjectNode().set(field, key.path(field));
     }
 
     public static String answerField(QuestionType type) {

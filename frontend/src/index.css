@@ -60,3 +60,7 @@ body {
   margin-block: 0;
   overflow-wrap: anywhere;
 }
+.result-filters {
+  max-width: 100%;
+  overflow-x: auto;
+}

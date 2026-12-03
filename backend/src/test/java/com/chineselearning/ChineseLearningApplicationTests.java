@@ -105,6 +105,10 @@ class ChineseLearningApplicationTests {
                 """;
 
             assertThat(call(other, "GET", root, null).statusCode()).isEqualTo(404);
+            assertThat(call(other, "GET", root + "/result", null).statusCode()).isEqualTo(404);
+            assertThat(call(owner, "GET", root + "/result", null).statusCode()).isEqualTo(409);
+            assertThat(call(owner, "POST", root + "/retry", "{\"mode\":\"ALL_QUESTIONS\"}").statusCode())
+                .isEqualTo(409);
             assertThat(call(other, "POST", root + "/cancel", null).statusCode()).isEqualTo(404);
             assertThat(call(owner, "PUT", root + "/answers/" + foreign.questions.getFirst(), input).statusCode())
                 .isEqualTo(404);
@@ -143,6 +147,21 @@ class ChineseLearningApplicationTests {
             assertThat(read(submitted, 200, "$.earnedScore")).isEqualTo(1.0);
             assertThat(read(submitted, 200, "$.scorePercentage")).isEqualTo(33.33);
             assertThat(call(owner, "POST", root + "/submit", null).body()).isEqualTo(submitted.body());
+            var report = call(owner, "GET", root + "/result", null);
+            assertThat(read(report, 200, "$.earnedScore")).isEqualTo(1.0);
+            assertThat(read(report, 200, "$.questionCount")).isEqualTo(3);
+            assertThat(read(report, 200, "$.unanswered")).isEqualTo(2);
+            assertThat(read(report, 200, "$.byItem.length()")).isEqualTo(2);
+            assertThat(read(report, 200, "$.byItem[0].earnedScore")).isEqualTo(1.0);
+            assertThat(read(report, 200, "$.byItem[1].earnedScore")).isEqualTo(1.0);
+            assertThat(read(report, 200, "$.questions[1].confirmed")).isEqualTo(false);
+            assertThat(read(report, 200, "$.questions[1].userAnswer.text")).isEqualTo("学生");
+            assertThat(read(report, 200, "$.questions[2].userAnswer")).isNull();
+            assertThat(call(other, "POST", root + "/retry", "{\"mode\":\"ALL_QUESTIONS\"}").statusCode())
+                .isEqualTo(404);
+            assertThat(call(owner, "POST", root + "/retry", "{\"mode\":\"ALL_QUESTIONS\"}").statusCode())
+                .isEqualTo(422);
+            assertThat(call(owner, "GET", root + "/result", null).body()).isEqualTo(report.body());
             var finalDraft = call(owner, "GET", root + "/questions/" + attempt.questions.get(1), null);
             assertThat(read(finalDraft, 200, "$.gradingStatus")).isEqualTo("UNANSWERED");
             assertThat(finalDraft.body()).doesNotContain("correctAnswer");
@@ -239,7 +258,11 @@ class ChineseLearningApplicationTests {
                     """, UUID.class, question);
                 String snapshot = """
                     {"question":{"questionId":"%s","questionVersionId":"%s","versionNo":1,"type":"HANZI_INPUT",
-                    "skill":"VOCABULARY","text":"Frozen prompt","options":[]}}
+                    "skill":"VOCABULARY","text":"Frozen prompt","options":[]},
+                    "labels":{"items":[
+                    {"id":"00000000-0000-0000-0000-000000000001","hanzi":"学生","pinyin":"xuéshēng","meaningVi":"học sinh"},
+                    {"id":"00000000-0000-0000-0000-000000000002","hanzi":"老师","pinyin":"lǎoshī","meaningVi":"giáo viên"}
+                    ]}}
                     """.formatted(question, version);
                 questions.add(jdbc.queryForObject("""
                     INSERT INTO attempt_question (attempt_id, question_version_id, position, max_score, context_snapshot)

@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -16,6 +17,7 @@ import java.util.stream.Collectors;
 import com.chineselearning.dto.request.AttemptUpdate;
 import com.chineselearning.dto.request.GradingRequest;
 import com.chineselearning.dto.request.PracticeConfiguration;
+import com.chineselearning.dto.request.RetryAttempt;
 import com.chineselearning.dto.response.AttemptDetail;
 import com.chineselearning.dto.response.AttemptResponse;
 import com.chineselearning.dto.response.QuestionResponse;
@@ -34,6 +36,7 @@ import com.chineselearning.repository.QuestionVersionRepository.ContextLabels;
 import com.chineselearning.service.AttemptService;
 import com.chineselearning.service.GradingService;
 import com.chineselearning.service.GuestSessionService;
+import com.chineselearning.service.QuestionBankService;
 import com.chineselearning.service.TestGenerationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -55,11 +58,12 @@ public class AttemptServiceImpl implements AttemptService {
     private final AttemptAnswerRepository answers;
     private final GradingService grading;
     private final AttemptMapper mapper;
+    private final QuestionBankService bank;
 
     public AttemptServiceImpl(GuestSessionService guests, TestGenerationService generation,
                               AttemptRepository attempts, AttemptQuestionRepository questions,
                               QuestionVersionRepository versions, ObjectMapper json, AttemptAnswerRepository answers,
-                              GradingService grading, AttemptMapper mapper) {
+                              GradingService grading, AttemptMapper mapper, QuestionBankService bank) {
         this.guests = guests;
         this.generation = generation;
         this.attempts = attempts;
@@ -69,24 +73,86 @@ public class AttemptServiceImpl implements AttemptService {
         this.answers = answers;
         this.grading = grading;
         this.mapper = mapper;
+        this.bank = bank;
     }
 
     @Override
     @Transactional
     public AttemptResponse create(String guestToken, PracticeConfiguration config) {
         var owner = owner(guestToken);
+        ensureNoActive(owner);
+        return persist(owner, config.mode(), json.writeValueAsString(config), generation.generate(config));
+    }
+
+    @Override
+    @Transactional
+    public AttemptResponse retry(String token, UUID id, RetryAttempt input) {
+        UUID guest = owner(token);
+        Attempt original = attempts.findByIdAndGuestSessionId(id, guest).orElseThrow(() ->
+            error(HttpStatus.NOT_FOUND, "ATTEMPT_NOT_FOUND", "Không tìm thấy bài luyện."));
+        if (!"SUBMITTED".equals(original.getStatus())) {
+            throw error(HttpStatus.CONFLICT, "RESULT_NOT_READY", "Hãy nộp bài trước khi luyện lại.");
+        }
+        ensureNoActive(guest);
+        var rows = questions.findAllByAttemptIdOrderByPosition(id);
+        var saved = answersFor(rows);
+        var pinned = versions.findAllById(rows.stream().map(AttemptQuestion::getQuestionVersionId).toList()).stream()
+            .collect(Collectors.toMap(QuestionVersion::getId, QuestionVersion::getQuestionId));
+        var requested = new LinkedHashSet<UUID>();
+        for (var row : rows) {
+            var answer = saved.get(row.getId());
+            if (input.mode() == RetryAttempt.Mode.ALL_QUESTIONS
+                || (answer != null && answer.isConfirmed() && answer.getGradingStatus() == GradingStatus.INCORRECT)) {
+                requested.add(pinned.get(row.getQuestionVersionId()));
+            }
+        }
+        if (requested.isEmpty()) {
+            throw error(HttpStatus.UNPROCESSABLE_CONTENT, "NO_RETRY_QUESTIONS", "Không có câu phù hợp để luyện lại.");
+        }
+        var config = config(original);
+        var scope = config.has("scope") ? json.treeToValue(config.path("scope"), PracticeConfiguration.Scope.class)
+            : new PracticeConfiguration.Scope(null, null, null);
+        var published = bank.findPublishedRetry(scope.levelIds(), scope.lessonIds(), scope.itemIds(), requested)
+            .stream().collect(Collectors.toMap(QuestionResponse::questionId, Function.identity()));
+        var unavailable = requested.stream().filter(question -> !published.containsKey(question)).toList();
+        if (published.isEmpty()) {
+            var problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT,
+                "Các câu đã chọn không còn khả dụng.");
+            problem.setProperty("code", "NO_RETRY_QUESTIONS");
+            problem.setProperty("availableCount", 0);
+            problem.setProperty("unavailableQuestionIds", unavailable);
+            throw new ErrorResponseException(HttpStatus.UNPROCESSABLE_CONTENT, problem, null);
+        }
+        if (!input.acceptedUnavailableIds().equals(new java.util.HashSet<>(unavailable))) {
+            var body = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "Phạm vi hiện tại đã thay đổi. Hãy xác nhận số câu còn khả dụng.");
+            body.setProperty("code", "RETRY_SCOPE_CHANGED");
+            body.setProperty("availableCount", published.size());
+            body.setProperty("unavailableQuestionIds", unavailable);
+            throw new ErrorResponseException(HttpStatus.CONFLICT, body, null);
+        }
+        var selected = requested.stream().filter(published::containsKey).map(published::get).toList();
+        config.remove("currentPosition");
+        config.put("questionCount", selected.size());
+        config.put("retrySourceAttemptId", id.toString());
+        config.put("retryMode", input.mode().name());
+        return persist(guest, original.getMode(), json.writeValueAsString(config), selected);
+    }
+
+    private void ensureNoActive(UUID owner) {
         attempts.findByGuestSessionIdAndStatus(owner, "IN_PROGRESS").ifPresent(attempt -> {
             var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Bạn đã có một bài luyện đang làm.");
             problem.setProperty("code", "ACTIVE_ATTEMPT_EXISTS");
             problem.setProperty("attemptId", attempt.getId());
             throw new ErrorResponseException(HttpStatus.CONFLICT, problem, null);
         });
+    }
 
-        var selected = generation.generate(config);
+    private AttemptResponse persist(UUID owner, String mode, String config, List<QuestionResponse> selected) {
         var versionIds = selected.stream().map(QuestionResponse::questionVersionId).toArray(UUID[]::new);
         var labels = versions.findContextLabels(versionIds).stream()
             .collect(Collectors.toMap(ContextLabels::getVersionId, ContextLabels::getLabels));
-        var attempt = attempts.save(new Attempt(owner, config.mode(), json.writeValueAsString(config),
+        var attempt = attempts.save(new Attempt(owner, mode, config,
             selected.size(), Instant.now()));
         var rows = new ArrayList<AttemptQuestion>(selected.size());
         for (int index = 0; index < selected.size(); index++) {

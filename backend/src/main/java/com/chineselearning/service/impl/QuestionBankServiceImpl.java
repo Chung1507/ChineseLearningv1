@@ -18,6 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional(readOnly = true)
 public class QuestionBankServiceImpl implements QuestionBankService {
+    private static final Set<QuestionType> PRACTICE_TYPES =
+        Set.of(QuestionType.SINGLE_CHOICE, QuestionType.HANZI_INPUT, QuestionType.PINYIN_INPUT);
     private final QuestionVersionRepository versions;
     private final QuestionMapper mapper;
     private final Set<QuestionType> supportedTypes = EnumSet.noneOf(QuestionType.class);
@@ -31,24 +33,31 @@ public class QuestionBankServiceImpl implements QuestionBankService {
 
     @Override
     public List<QuestionResponse> findPublishedVocabulary(Set<UUID> levelIds, Set<UUID> lessonIds, Set<UUID> itemIds) {
-        return findPublished(levelIds, lessonIds, itemIds,
-            Set.of(QuestionType.SINGLE_CHOICE, QuestionType.HANZI_INPUT, QuestionType.PINYIN_INPUT), "VOCABULARY");
+        return findPublished(levelIds, lessonIds, itemIds, PRACTICE_TYPES, "VOCABULARY", Set.of());
+    }
+
+    @Override
+    public List<QuestionResponse> findPublishedRetry(Set<UUID> levelIds, Set<UUID> lessonIds, Set<UUID> itemIds,
+                                                     Set<UUID> questionIds) {
+        return questionIds.isEmpty() ? List.of()
+            : findPublished(levelIds, lessonIds, itemIds, PRACTICE_TYPES, "VOCABULARY", questionIds);
     }
 
     @Override
     public List<QuestionResponse> findPublished(Set<UUID> levelIds, Set<UUID> lessonIds, Set<UUID> itemIds,
                                                 Set<QuestionType> types) {
-        return findPublished(levelIds, lessonIds, itemIds, types, "");
+        return findPublished(levelIds, lessonIds, itemIds, types, "", Set.of());
     }
 
     private List<QuestionResponse> findPublished(Set<UUID> levelIds, Set<UUID> lessonIds, Set<UUID> itemIds,
-                                                 Set<QuestionType> types, String skill) {
+                                                 Set<QuestionType> types, String skill, Set<UUID> questionIds) {
         String[] supported = supportedTypes.stream()
             .filter(type -> types.isEmpty() || types.contains(type))
             .map(QuestionType::name)
             .toArray(String[]::new);
 
         return versions.findPublished(levelIds.toArray(UUID[]::new), lessonIds.toArray(UUID[]::new),
-            itemIds.toArray(UUID[]::new), supported, skill).stream().map(mapper::toResponse).toList();
+            itemIds.toArray(UUID[]::new), supported, skill, questionIds.toArray(UUID[]::new))
+            .stream().map(mapper::toResponse).toList();
     }
 }
