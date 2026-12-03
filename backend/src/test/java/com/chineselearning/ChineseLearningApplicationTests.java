@@ -53,7 +53,8 @@ class ChineseLearningApplicationTests {
         UUID id = guestSessions.resolveCurrentGuestId(token).orElseThrow();
 
         assertThat(initial.headers().allValues("Set-Cookie"))
-            .anySatisfy(cookie -> assertThat(cookie).startsWith("CL_GUEST=").contains("HttpOnly", "SameSite=Lax"));
+            .anySatisfy(cookie -> assertThat(cookie).startsWith("CL_GUEST=").contains("HttpOnly", "SameSite=Lax"))
+            .anySatisfy(cookie -> assertThat(cookie).startsWith("JSESSIONID="));
         assertThat(initial.headers().firstValue("Cache-Control")).hasValue("no-store");
         assertThat(initial.body()).doesNotContain(token, id.toString());
         assertThat(JsonPath.<String>read(initial.body(), "$.csrfToken")).isNotBlank();

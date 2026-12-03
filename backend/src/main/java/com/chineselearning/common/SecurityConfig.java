@@ -19,6 +19,7 @@ class SecurityConfig {
                     "/actuator/health", "/api/v1/session", "/api/v1/levels",
                     "/api/v1/levels/{id}/lessons", "/api/v1/lessons/{id}",
                     "/api/v1/lessons/{id}/items").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/attempts/preview", "/api/v1/attempts").permitAll()
                 .anyRequest().denyAll())
             .build();
     }

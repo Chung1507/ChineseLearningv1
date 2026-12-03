@@ -11,10 +11,35 @@ import org.springframework.data.repository.query.Param;
 public interface QuestionVersionRepository extends Repository<QuestionVersion, UUID> {
     java.util.Optional<QuestionVersion> findById(UUID id);
 
+    interface ContextLabels {
+        UUID getVersionId();
+        String getLabels();
+    }
+
+    @Query(value = """
+        SELECT version.id AS "versionId", CAST(jsonb_build_object(
+            'lessons', COALESCE((
+                SELECT jsonb_agg(jsonb_build_object('id', lesson.id, 'title', lesson.title) ORDER BY lesson.id)
+                FROM question_lesson link JOIN lesson ON lesson.id = link.lesson_id
+                WHERE link.question_version_id = version.id
+            ), CAST('[]' AS jsonb)),
+            'items', COALESCE((
+                SELECT jsonb_agg(jsonb_build_object('id', item.id, 'hanzi', item.hanzi,
+                    'meaningVi', item.meaning_vi) ORDER BY item.id)
+                FROM question_item link JOIN knowledge_item item ON item.id = link.item_id
+                WHERE link.question_version_id = version.id
+            ), CAST('[]' AS jsonb))
+        ) AS text) AS labels
+        FROM question_version version
+        WHERE version.id = ANY(CAST(:versionIds AS uuid[]))
+        """, nativeQuery = true)
+    List<ContextLabels> findContextLabels(@Param("versionIds") UUID[] versionIds);
+
     @Query(value = """
         SELECT DISTINCT ON (version.question_id) version.*
         FROM question_version version
         WHERE version.review_status = 'APPROVED'
+          AND (:skill = '' OR version.skill = :skill)
           AND version.type = ANY(CAST(:types AS text[]))
           AND EXISTS (
               SELECT 1
@@ -28,20 +53,23 @@ public interface QuestionVersionRepository extends Repository<QuestionVersion, U
                 AND release.scope_key = concat('HSK', level.level_no, ':', version.skill)
                 AND (cardinality(CAST(:levelIds AS uuid[])) = 0 OR level.id = ANY(CAST(:levelIds AS uuid[])))
                 AND (cardinality(CAST(:lessonIds AS uuid[])) = 0 OR lesson.id = ANY(CAST(:lessonIds AS uuid[])))
+                AND (cardinality(CAST(:itemIds AS uuid[])) = 0 OR EXISTS (
+                    SELECT 1
+                    FROM question_item relation
+                    JOIN knowledge_item item ON item.id = relation.item_id
+                    JOIN lesson_item assigned ON assigned.item_id = item.id AND assigned.lesson_id = lesson.id
+                    WHERE relation.question_version_id = version.id AND item.active
+                      AND (:skill = '' OR item.kind = :skill)
+                      AND item.id = ANY(CAST(:itemIds AS uuid[]))
+                ))
           )
-          AND (cardinality(CAST(:itemIds AS uuid[])) = 0 OR EXISTS (
-              SELECT 1
-              FROM question_item link
-              JOIN knowledge_item item ON item.id = link.item_id
-              WHERE link.question_version_id = version.id AND item.active
-                AND item.id = ANY(CAST(:itemIds AS uuid[]))
-          ))
         ORDER BY version.question_id, version.version_no DESC
         """, nativeQuery = true)
     List<QuestionVersion> findPublished(
         @Param("levelIds") UUID[] levelIds,
         @Param("lessonIds") UUID[] lessonIds,
         @Param("itemIds") UUID[] itemIds,
-        @Param("types") String[] types
+        @Param("types") String[] types,
+        @Param("skill") String skill
     );
 }

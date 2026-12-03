@@ -8,6 +8,8 @@ import com.chineselearning.dto.response.QuestionResponse;
 import com.chineselearning.entity.QuestionType;
 
 public interface QuestionBankService {
+    List<QuestionResponse> findPublishedVocabulary(Set<UUID> levelIds, Set<UUID> lessonIds, Set<UUID> itemIds);
+
     // Empty sets leave the corresponding filter unrestricted.
     List<QuestionResponse> findPublished(Set<UUID> levelIds, Set<UUID> lessonIds, Set<UUID> itemIds,
                                          Set<QuestionType> types);

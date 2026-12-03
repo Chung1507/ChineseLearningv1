@@ -1,11 +1,26 @@
-export async function apiRequest(path: string, signal?: AbortSignal) {
+export class ApiError extends Error {
+  readonly status: number
+  readonly problem: { detail?: string; code?: string; attemptId?: string; availableCount?: number }
+
+  constructor(
+    status: number,
+    problem: ApiError['problem'],
+  ) {
+    super(problem.detail ?? (status === 404 ? 'Không tìm thấy nội dung.' : 'Không thể tải dữ liệu.'))
+    this.status = status
+    this.problem = problem
+  }
+}
+
+export async function apiRequest(path: string, signal?: AbortSignal, options?: RequestInit) {
   const response = await fetch(`/api/v1${path}`, {
+    ...options,
     credentials: 'same-origin',
     signal,
   })
 
   if (!response.ok) {
-    throw new Error(response.status === 404 ? 'Không tìm thấy nội dung.' : 'Không thể tải dữ liệu.')
+    throw new ApiError(response.status, await response.json().catch(() => ({})))
   }
 
   return response

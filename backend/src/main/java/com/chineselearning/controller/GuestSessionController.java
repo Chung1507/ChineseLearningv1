@@ -4,6 +4,7 @@ import java.time.Duration;
 
 import com.chineselearning.dto.response.GuestSessionResponse;
 import com.chineselearning.service.GuestSessionService;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -36,7 +37,8 @@ public class GuestSessionController {
     @GetMapping("/api/v1/session")
     public ResponseEntity<GuestSessionResponse> initialize(
         @CookieValue(name = COOKIE_NAME, required = false) String token,
-        CsrfToken csrf
+        CsrfToken csrf,
+        HttpServletResponse response
     ) {
         String activeToken = sessionService.initialize(token);
         ResponseCookie cookie = ResponseCookie.from(COOKIE_NAME, activeToken)
@@ -47,9 +49,10 @@ public class GuestSessionController {
             .maxAge(idleTimeout)
             .build();
 
+        var body = new GuestSessionResponse(csrf.getHeaderName(), csrf.getToken());
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
-            .header(HttpHeaders.SET_COOKIE, cookie.toString())
-            .body(new GuestSessionResponse(csrf.getHeaderName(), csrf.getToken()));
+            .body(body);
     }
 }

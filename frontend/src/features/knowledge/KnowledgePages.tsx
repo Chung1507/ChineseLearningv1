@@ -30,7 +30,10 @@ function QueryContent({
   return children
 }
 
-export function LevelsPage() {
+export function LevelsPage({ selectedIds, setSelected }: {
+  selectedIds: Pick<ReadonlySet<string>, 'has'>
+  setSelected: (id: string, checked: boolean, label: string) => void
+}) {
   const levels = useQuery(levelsQuery)
 
   return (
@@ -42,7 +45,13 @@ export function LevelsPage() {
             {levels.data.map(level => (
               <Col key={level.id} xs={24} sm={12} lg={8}>
                 <Card title={level.name}>
-                  <Link to={`/levels/${level.id}/lessons`}>Xem bài học</Link>
+                  <Flex wrap gap={16} align="center">
+                    <Checkbox checked={selectedIds.has(level.id)}
+                      onChange={event => setSelected(level.id, event.target.checked, level.name)}>
+                      Chọn {level.name}
+                    </Checkbox>
+                    <Link to={`/levels/${level.id}/lessons`}>Xem bài học</Link>
+                  </Flex>
                 </Card>
               </Col>
             ))}
@@ -56,8 +65,8 @@ export function LevelsPage() {
 export function LessonsPage({
   selectedIds, setSelected,
 }: {
-  selectedIds: ReadonlySet<string>
-  setSelected: (id: string, checked: boolean) => void
+  selectedIds: Pick<ReadonlySet<string>, 'has'>
+  setSelected: (id: string, checked: boolean, label: string) => void
 }) {
   const { levelId = '' } = useParams()
   const levels = useQuery(levelsQuery)
@@ -80,7 +89,7 @@ export function LessonsPage({
                     <Flex wrap gap={16} align="center">
                       <Checkbox
                         checked={selectedIds.has(lesson.id)}
-                        onChange={event => setSelected(lesson.id, event.target.checked)}
+                        onChange={event => setSelected(lesson.id, event.target.checked, lesson.title)}
                         aria-label={`Chọn bài ${lesson.title}`}
                       >
                         Chọn bài
@@ -101,8 +110,8 @@ export function LessonsPage({
 export function VocabularyPage({
   selectedIds, setSelected, clearSelection,
 }: {
-  selectedIds: ReadonlySet<string>
-  setSelected: (ids: string[], checked: boolean) => void
+  selectedIds: Pick<ReadonlySet<string>, 'has' | 'size'>
+  setSelected: (items: [string, string][], checked: boolean) => void
   clearSelection: () => void
 }) {
   const { lessonId = '' } = useParams()
@@ -136,7 +145,7 @@ export function VocabularyPage({
                 disabled={pending || !words.length || vocabulary.isError}
                 checked={words.length > 0 && selectedVisible === words.length}
                 indeterminate={selectedVisible > 0 && selectedVisible < words.length}
-                onChange={event => setSelected(words.map(word => word.id), event.target.checked)}
+                onChange={event => setSelected(words.map(word => [word.id, word.hanzi]), event.target.checked)}
               >
                 Chọn tất cả kết quả
               </Checkbox>
@@ -152,7 +161,7 @@ export function VocabularyPage({
                       <Card size="small" className="word-card">
                         <Checkbox
                           checked={selectedIds.has(word.id)}
-                          onChange={event => setSelected([word.id], event.target.checked)}
+                          onChange={event => setSelected([[word.id, word.hanzi]], event.target.checked)}
                         >
                           <Flex vertical gap={2}>
                             <Text strong lang="zh-Hans" className="hanzi">{word.hanzi}</Text>

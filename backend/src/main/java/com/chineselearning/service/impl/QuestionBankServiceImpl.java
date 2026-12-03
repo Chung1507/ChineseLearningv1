@@ -30,14 +30,25 @@ public class QuestionBankServiceImpl implements QuestionBankService {
     }
 
     @Override
+    public List<QuestionResponse> findPublishedVocabulary(Set<UUID> levelIds, Set<UUID> lessonIds, Set<UUID> itemIds) {
+        return findPublished(levelIds, lessonIds, itemIds,
+            Set.of(QuestionType.SINGLE_CHOICE, QuestionType.HANZI_INPUT, QuestionType.PINYIN_INPUT), "VOCABULARY");
+    }
+
+    @Override
     public List<QuestionResponse> findPublished(Set<UUID> levelIds, Set<UUID> lessonIds, Set<UUID> itemIds,
                                                 Set<QuestionType> types) {
+        return findPublished(levelIds, lessonIds, itemIds, types, "");
+    }
+
+    private List<QuestionResponse> findPublished(Set<UUID> levelIds, Set<UUID> lessonIds, Set<UUID> itemIds,
+                                                 Set<QuestionType> types, String skill) {
         String[] supported = supportedTypes.stream()
             .filter(type -> types.isEmpty() || types.contains(type))
             .map(QuestionType::name)
             .toArray(String[]::new);
 
         return versions.findPublished(levelIds.toArray(UUID[]::new), lessonIds.toArray(UUID[]::new),
-            itemIds.toArray(UUID[]::new), supported).stream().map(mapper::toResponse).toList();
+            itemIds.toArray(UUID[]::new), supported, skill).stream().map(mapper::toResponse).toList();
     }
 }

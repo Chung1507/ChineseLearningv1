@@ -9,6 +9,19 @@ import org.springframework.data.repository.query.Param;
 
 public interface KnowledgeItemRepository extends JpaRepository<KnowledgeItem, UUID> {
     @Query(value = """
+        SELECT count(*) FROM knowledge_item item
+        WHERE item.id = ANY(CAST(:itemIds AS uuid[])) AND item.active AND item.kind = 'VOCABULARY'
+          AND EXISTS (
+              SELECT 1 FROM lesson_item link JOIN lesson ON lesson.id = link.lesson_id
+              WHERE link.item_id = item.id
+                AND (cardinality(CAST(:levelIds AS uuid[])) = 0 OR lesson.level_id = ANY(CAST(:levelIds AS uuid[])))
+                AND (cardinality(CAST(:lessonIds AS uuid[])) = 0 OR lesson.id = ANY(CAST(:lessonIds AS uuid[])))
+          )
+        """, nativeQuery = true)
+    long countPracticeItems(@Param("itemIds") UUID[] itemIds, @Param("levelIds") UUID[] levelIds,
+                            @Param("lessonIds") UUID[] lessonIds);
+
+    @Query(value = """
         SELECT item.id, item.hanzi, item.pinyin, item.meaning_vi
         FROM lesson_item link
         JOIN knowledge_item item ON item.id = link.item_id
