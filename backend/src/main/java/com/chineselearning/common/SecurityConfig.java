@@ -15,7 +15,10 @@ class SecurityConfig {
         return http
             .cors(cors -> cors.configurationSource(request -> new CorsConfiguration()))
             .authorizeHttpRequests(requests -> requests
-                .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/session").permitAll()
+                .requestMatchers(HttpMethod.GET,
+                    "/actuator/health", "/api/v1/session", "/api/v1/levels",
+                    "/api/v1/levels/{id}/lessons", "/api/v1/lessons/{id}",
+                    "/api/v1/lessons/{id}/items").permitAll()
                 .anyRequest().denyAll())
             .build();
     }

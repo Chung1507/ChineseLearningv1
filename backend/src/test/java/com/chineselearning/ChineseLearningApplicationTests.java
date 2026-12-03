@@ -43,7 +43,7 @@ class ChineseLearningApplicationTests {
 
     @Test
     void otherRoutesAreDeniedByDefault() throws Exception {
-        assertThat(get("/api/v1/levels").statusCode()).isEqualTo(403);
+        assertThat(get("/api/v1/attempts").statusCode()).isEqualTo(403);
     }
 
     @Test

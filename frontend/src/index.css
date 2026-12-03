@@ -1,17 +1,53 @@
 :root {
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
-  color: #18251e;
-  background: #f4f8f5;
+  background: #f8f6f1;
 }
 
-main {
-  max-width: 48rem;
-  margin: 12vh auto 0;
-  padding: 1.5rem;
-}
-
-h1 {
+body {
   margin: 0;
-  font-size: clamp(2rem, 7vw, 3.5rem);
+}
+
+.site-header {
+  background: #fff;
+  border-bottom: 1px solid #e9e4da;
+}
+
+.page-width {
+  width: min(68rem, calc(100% - 2rem));
+  margin-inline: auto;
+}
+
+.header-content {
+  padding-block: 1rem;
+}
+
+.brand {
+  color: #782b1d;
+  font: 700 1.2rem system-ui, sans-serif;
+  text-decoration: none;
+}
+
+.page-content {
+  padding-block: clamp(1.5rem, 5vw, 3rem);
+  font-family: system-ui, sans-serif;
+}
+
+.page-content .card-title {
+  margin: 0;
+}
+
+.page-content .lesson-title {
+  font-size: 1.1rem;
+  margin-block: -0.5rem 1.25rem;
+}
+
+.selection-tools {
+  margin-block: 1rem;
+}
+
+.word-card {
+  height: 100%;
+}
+
+.hanzi {
+  font-size: 1.5rem;
 }
