@@ -32,4 +32,10 @@ public class AttemptQuestion {
         this.maxScore = BigDecimal.ONE;
         this.contextSnapshot = contextSnapshot;
     }
+
+    public UUID getId() { return id; }
+    public UUID getQuestionVersionId() { return questionVersionId; }
+    public int getPosition() { return position; }
+    public BigDecimal getMaxScore() { return maxScore; }
+    public String getContextSnapshot() { return contextSnapshot; }
 }

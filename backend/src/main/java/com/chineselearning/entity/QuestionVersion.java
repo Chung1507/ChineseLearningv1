@@ -21,6 +21,7 @@ public class QuestionVersion {
     private int versionNo;
     private int schemaVersion;
     private String skill;
+    private String explanation;
 
     @Enumerated(EnumType.STRING)
     private QuestionType type;
@@ -42,4 +43,5 @@ public class QuestionVersion {
     public QuestionType getType() { return type; }
     public String getPrompt() { return prompt; }
     public String getAnswerKey() { return answerKey; }
+    public String getExplanation() { return explanation; }
 }

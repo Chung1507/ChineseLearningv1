@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface QuestionVersionRepository extends Repository<QuestionVersion, UUID> {
     java.util.Optional<QuestionVersion> findById(UUID id);
+    List<QuestionVersion> findAllById(Iterable<UUID> ids);
 
     interface ContextLabels {
         UUID getVersionId();

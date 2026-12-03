@@ -23,6 +23,8 @@ public class Attempt {
     private String configSnapshot;
     private Instant startedAt;
     private Instant lastActiveAt;
+    private Instant finishedAt;
+    private BigDecimal earnedScore;
     private BigDecimal maxScore;
 
     protected Attempt() {
@@ -40,4 +42,31 @@ public class Attempt {
 
     public UUID getId() { return id; }
     public String getStatus() { return status; }
+    public String getConfigSnapshot() { return configSnapshot; }
+    public Instant getFinishedAt() { return finishedAt; }
+    public BigDecimal getEarnedScore() { return earnedScore; }
+    public BigDecimal getMaxScore() { return maxScore; }
+
+    public void touch(Instant now) {
+        lastActiveAt = now;
+    }
+
+    public void saveProgress(String snapshot, Instant now) {
+        configSnapshot = snapshot;
+        touch(now);
+    }
+
+    public void submit(BigDecimal score, BigDecimal maximum, Instant now) {
+        status = "SUBMITTED";
+        earnedScore = score;
+        maxScore = maximum;
+        finishedAt = now;
+        touch(now);
+    }
+
+    public void cancel(Instant now) {
+        status = "CANCELLED";
+        finishedAt = now;
+        touch(now);
+    }
 }

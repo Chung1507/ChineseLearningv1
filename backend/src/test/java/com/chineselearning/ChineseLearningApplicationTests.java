@@ -91,6 +91,173 @@ class ChineseLearningApplicationTests {
         assertThat(guestSessions.resolveCurrentGuestId(original)).contains(originalId);
     }
 
+
+    @Test
+    void practiceLifecycleHonorsOwnershipAndLocksConfirmedAnswers() throws Exception {
+        var owner = guest();
+        var other = guest();
+        try (var attempt = new PracticeFixture(owner, 3); var foreign = new PracticeFixture(other, 1)) {
+            String root = "/api/v1/attempts/" + attempt.id;
+            String first = root + "/answers/" + attempt.questions.getFirst();
+            String second = root + "/answers/" + attempt.questions.get(1);
+            String input = """
+                {"answer":{"text":"学生"},"revision":0}
+                """;
+
+            assertThat(call(other, "GET", root, null).statusCode()).isEqualTo(404);
+            assertThat(call(other, "POST", root + "/cancel", null).statusCode()).isEqualTo(404);
+            assertThat(call(owner, "PUT", root + "/answers/" + foreign.questions.getFirst(), input).statusCode())
+                .isEqualTo(404);
+            assertThat(read(call(owner, "GET", "/api/v1/attempts/active", null), 200, "$.attemptId"))
+                .isEqualTo(attempt.id.toString());
+            assertThat(call(owner, "PUT", first, "{\"answer\":{\"text\":3},\"revision\":0}").statusCode())
+                .isEqualTo(422);
+            assertThat(call(owner, "PUT", root + "/progress", "{\"position\":4}").statusCode()).isEqualTo(422);
+
+            var draft = call(owner, "PUT", first, input);
+            assertThat(read(draft, 200, "$.revision")).isEqualTo(1);
+            assertThat(draft.body()).doesNotContain("correctAnswer", "explanation", "feedback", "gradingStatus");
+            assertThat(call(owner, "PUT", first, input).body()).isEqualTo(draft.body());
+            assertThat(call(owner, "PUT", first, "{\"answer\":{\"text\":\"老师\"},\"revision\":0}").statusCode())
+                .isEqualTo(409);
+            assertThat(read(call(owner, "PUT", root + "/progress", "{\"position\":2}"), 200, "$.currentPosition"))
+                .isEqualTo(2);
+
+            var restored = call(owner, "GET", root, null);
+            assertThat(read(restored, 200, "$.currentPosition")).isEqualTo(2);
+            assertThat(read(restored, 200, "$.questions[0].answer.text")).isEqualTo("学生");
+            assertThat(restored.body()).doesNotContain("correctAnswer", "explanation");
+            assertThat(read(call(owner, "GET", root + "/questions/" + attempt.questions.getFirst(), null),
+                200, "$.content.text")).isEqualTo("Frozen prompt");
+
+            var confirmed = call(owner, "POST", first + "/confirm", null);
+            assertThat(read(confirmed, 200, "$.gradingStatus")).isEqualTo("CORRECT");
+            assertThat(read(confirmed, 200, "$.correctAnswer.text")).isEqualTo("学生");
+            assertThat(call(owner, "POST", first + "/confirm", null).body()).isEqualTo(confirmed.body());
+            assertThat(call(owner, "PUT", first, input).statusCode()).isEqualTo(409);
+            assertThat(call(owner, "PUT", second, input).statusCode()).isEqualTo(200);
+
+            var submitted = call(owner, "POST", root + "/submit", null);
+            assertThat(read(submitted, 200, "$.correct")).isEqualTo(1);
+            assertThat(read(submitted, 200, "$.unanswered")).isEqualTo(2);
+            assertThat(read(submitted, 200, "$.earnedScore")).isEqualTo(1.0);
+            assertThat(read(submitted, 200, "$.scorePercentage")).isEqualTo(33.33);
+            assertThat(call(owner, "POST", root + "/submit", null).body()).isEqualTo(submitted.body());
+            var finalDraft = call(owner, "GET", root + "/questions/" + attempt.questions.get(1), null);
+            assertThat(read(finalDraft, 200, "$.gradingStatus")).isEqualTo("UNANSWERED");
+            assertThat(finalDraft.body()).doesNotContain("correctAnswer");
+            assertThat(call(owner, "PUT", second, input).statusCode()).isEqualTo(409);
+            assertThat(call(owner, "POST", root + "/cancel", null).statusCode()).isEqualTo(409);
+            assertThat(call(owner, "GET", "/api/v1/attempts/active", null).statusCode()).isEqualTo(204);
+
+            String foreignRoot = "/api/v1/attempts/" + foreign.id;
+            assertThat(call(other, "POST", foreignRoot + "/cancel", null).statusCode()).isEqualTo(204);
+            assertThat(call(other, "GET", foreignRoot, null).statusCode()).isEqualTo(409);
+            assertThat(call(other, "PUT", foreignRoot + "/answers/" + foreign.questions.getFirst(), input)
+                .statusCode()).isEqualTo(409);
+            try (var next = new PracticeFixture(other, 1)) {
+                assertThat(read(call(other, "GET", "/api/v1/attempts/active", null), 200, "$.attemptId"))
+                    .isEqualTo(next.id.toString());
+            }
+        }
+    }
+
+    @Test
+    void concurrentSaveConfirmAndSubmitLeaveOneConsistentResult() throws Exception {
+        var owner = guest();
+        try (var attempt = new PracticeFixture(owner, 1);
+             var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            String root = "/api/v1/attempts/" + attempt.id;
+            String path = root + "/answers/" + attempt.questions.getFirst();
+            assertThat(call(owner, "PUT", path, "{\"answer\":{\"text\":\"学生\"},\"revision\":0}").statusCode())
+                .isEqualTo(200);
+            var gate = new java.util.concurrent.CountDownLatch(1);
+            var save = pool.submit(() -> {
+                gate.await();
+                return call(owner, "PUT", path, "{\"answer\":{\"text\":\"老师\"},\"revision\":1}");
+            });
+            var confirm = pool.submit(() -> {
+                gate.await();
+                return call(owner, "POST", path + "/confirm", null);
+            });
+            var submit = pool.submit(() -> {
+                gate.await();
+                return call(owner, "POST", root + "/submit", null);
+            });
+            gate.countDown();
+
+            var summary = submit.get();
+            assertThat(save.get().statusCode()).isIn(200, 409);
+            var confirmation = confirm.get();
+            assertThat(confirmation.statusCode()).isIn(200, 409);
+            var detail = call(owner, "GET", root + "/questions/" + attempt.questions.getFirst(), null);
+            assertThat(read(summary, 200, "$.earnedScore")).isEqualTo(read(detail, 200, "$.earnedScore"));
+            assertThat(read(summary, 200, "$.unanswered")).isEqualTo(confirmation.statusCode() == 409 ? 1 : 0);
+            assertThat(call(owner, "POST", root + "/submit", null).body()).isEqualTo(summary.body());
+        }
+    }
+
+    private Guest guest() throws Exception {
+        var response = get("/api/v1/session");
+        var cookie = response.headers().allValues("Set-Cookie").stream()
+            .map(value -> value.split(";", 2)[0]).collect(java.util.stream.Collectors.joining("; "));
+        return new Guest(guestSessions.resolveCurrentGuestId(guestToken(response)).orElseThrow(),
+            cookie, JsonPath.read(response.body(), "$.csrfHeaderName"), JsonPath.read(response.body(), "$.csrfToken"));
+    }
+
+    private HttpResponse<String> call(Guest guest, String method, String path, String body) throws Exception {
+        var req = request(path).header("Cookie", guest.cookie()).header(guest.csrfHeader(), guest.csrfToken());
+        return send(req.header("Content-Type", "application/json").method(method, body == null
+            ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body)).build());
+    }
+
+    private static Object read(HttpResponse<String> response, int status, String path) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
+        return JsonPath.read(response.body(), path);
+    }
+
+    private record Guest(UUID id, String cookie, String csrfHeader, String csrfToken) {}
+
+    private final class PracticeFixture implements AutoCloseable {
+        private final UUID id;
+        private final java.util.List<UUID> questions = new java.util.ArrayList<>();
+        private final java.util.List<UUID> bankQuestions = new java.util.ArrayList<>();
+
+        PracticeFixture(Guest guest, int count) {
+            id = jdbc.queryForObject("""
+                INSERT INTO attempt (guest_session_id, mode, config_snapshot, max_score)
+                VALUES (?, 'PRACTICE', '{}', ?) RETURNING id
+                """, UUID.class, guest.id(), count);
+            for (int position = 1; position <= count; position++) {
+                UUID question = jdbc.queryForObject("INSERT INTO question (external_id) VALUES (?) RETURNING id",
+                    UUID.class, "attempt-test-" + UUID.randomUUID());
+                bankQuestions.add(question);
+                UUID version = jdbc.queryForObject("""
+                    INSERT INTO question_version (question_id, version_no, skill, type, prompt, answer_key, explanation)
+                    VALUES (?, 1, 'VOCABULARY', 'HANZI_INPUT', '{"text":"Original prompt"}',
+                        '{"text":"学生"}', 'Explanation') RETURNING id
+                    """, UUID.class, question);
+                String snapshot = """
+                    {"question":{"questionId":"%s","questionVersionId":"%s","versionNo":1,"type":"HANZI_INPUT",
+                    "skill":"VOCABULARY","text":"Frozen prompt","options":[]}}
+                    """.formatted(question, version);
+                questions.add(jdbc.queryForObject("""
+                    INSERT INTO attempt_question (attempt_id, question_version_id, position, max_score, context_snapshot)
+                    VALUES (?, ?, ?, 1, CAST(? AS jsonb)) RETURNING id
+                    """, UUID.class, id, version, position, snapshot));
+            }
+        }
+
+        @Override
+        public void close() {
+            jdbc.update("DELETE FROM attempt WHERE id = ?", id);
+            for (UUID question : bankQuestions) {
+                jdbc.update("DELETE FROM question_version WHERE question_id = ?", question);
+                jdbc.update("DELETE FROM question WHERE id = ?", question);
+            }
+        }
+    }
+
     private static String guestToken(HttpResponse<String> response) {
         assertThat(response.statusCode()).isEqualTo(200);
         return response.headers().allValues("Set-Cookie").stream()

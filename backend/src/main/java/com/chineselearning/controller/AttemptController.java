@@ -1,41 +1,98 @@
 package com.chineselearning.controller;
 
+import java.util.UUID;
+
+import com.chineselearning.dto.request.AttemptUpdate;
 import com.chineselearning.dto.request.PracticeConfiguration;
+import com.chineselearning.dto.response.AttemptDetail;
 import com.chineselearning.dto.response.AttemptResponse;
 import com.chineselearning.dto.response.AttemptResponse.Availability;
 import com.chineselearning.service.AttemptService;
-import com.chineselearning.service.TestGenerationService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import static com.chineselearning.controller.GuestSessionController.COOKIE_NAME;
+
 @RestController
 @RequestMapping("/api/v1/attempts")
 public class AttemptController {
-    private final TestGenerationService generation;
     private final AttemptService attempts;
 
-    public AttemptController(TestGenerationService generation, AttemptService attempts) {
-        this.generation = generation;
+    public AttemptController(AttemptService attempts) {
         this.attempts = attempts;
     }
 
     @PostMapping("/preview")
-    public Availability preview(@Valid @RequestBody PracticeConfiguration config) {
-        return generation.preview(config);
+    public Availability preview(@CookieValue(name = COOKIE_NAME, required = false) String token,
+                                @Valid @RequestBody PracticeConfiguration config) {
+        return attempts.preview(token, config);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public AttemptResponse create(
-        @CookieValue(name = GuestSessionController.COOKIE_NAME, required = false) String token,
+        @CookieValue(name = COOKIE_NAME, required = false) String token,
         @Valid @RequestBody PracticeConfiguration config
     ) {
         return attempts.create(token, config);
+    }
+
+    @GetMapping("/active")
+    public ResponseEntity<AttemptDetail> active(@CookieValue(name = COOKIE_NAME, required = false) String token) {
+        return attempts.active(token).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @GetMapping("/{id}")
+    public AttemptDetail get(@CookieValue(name = COOKIE_NAME, required = false) String token,
+                             @PathVariable UUID id) {
+        return attempts.get(token, id);
+    }
+
+    @GetMapping("/{id}/questions/{questionId}")
+    public AttemptDetail.Question question(@CookieValue(name = COOKIE_NAME, required = false) String token,
+                                          @PathVariable UUID id, @PathVariable UUID questionId) {
+        return attempts.question(token, id, questionId);
+    }
+
+    @PutMapping("/{id}/answers/{questionId}")
+    public AttemptDetail.Question saveAnswer(@CookieValue(name = COOKIE_NAME, required = false) String token,
+                                             @PathVariable UUID id, @PathVariable UUID questionId,
+                                             @Valid @RequestBody AttemptUpdate.Answer input) {
+        return attempts.saveAnswer(token, id, questionId, input);
+    }
+
+    @PostMapping("/{id}/answers/{questionId}/confirm")
+    public AttemptDetail.Feedback confirm(@CookieValue(name = COOKIE_NAME, required = false) String token,
+                                          @PathVariable UUID id, @PathVariable UUID questionId) {
+        return attempts.confirm(token, id, questionId);
+    }
+
+    @PutMapping("/{id}/progress")
+    public AttemptDetail.Progress saveProgress(@CookieValue(name = COOKIE_NAME, required = false) String token,
+                                               @PathVariable UUID id,
+                                               @Valid @RequestBody AttemptUpdate.Progress input) {
+        return attempts.saveProgress(token, id, input.position());
+    }
+
+    @PostMapping("/{id}/submit")
+    public AttemptDetail.Summary submit(@CookieValue(name = COOKIE_NAME, required = false) String token,
+                                        @PathVariable UUID id) {
+        return attempts.submit(token, id);
+    }
+
+    @PostMapping("/{id}/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancel(@CookieValue(name = COOKIE_NAME, required = false) String token, @PathVariable UUID id) {
+        attempts.cancel(token, id);
     }
 }
