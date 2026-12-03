@@ -1,0 +1,6 @@
+package com.chineselearning.entity;
+
+public enum QuestionType {
+    SINGLE_CHOICE, MULTIPLE_CHOICE, TRUE_FALSE, HANZI_INPUT, PINYIN_INPUT,
+    FILL_IN_BLANK, MATCHING, WORD_ORDER, HANDWRITING, TRANSLATION
+}

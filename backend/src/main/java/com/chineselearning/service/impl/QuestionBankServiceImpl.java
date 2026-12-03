@@ -1,0 +1,43 @@
+package com.chineselearning.service.impl;
+
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import com.chineselearning.dto.response.QuestionResponse;
+import com.chineselearning.entity.QuestionType;
+import com.chineselearning.grading.GradingStrategy;
+import com.chineselearning.mapper.QuestionMapper;
+import com.chineselearning.repository.QuestionVersionRepository;
+import com.chineselearning.service.QuestionBankService;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@Transactional(readOnly = true)
+public class QuestionBankServiceImpl implements QuestionBankService {
+    private final QuestionVersionRepository versions;
+    private final QuestionMapper mapper;
+    private final Set<QuestionType> supportedTypes = EnumSet.noneOf(QuestionType.class);
+
+    public QuestionBankServiceImpl(QuestionVersionRepository versions, QuestionMapper mapper,
+                                   Collection<GradingStrategy> strategies) {
+        this.versions = versions;
+        this.mapper = mapper;
+        strategies.forEach(strategy -> supportedTypes.add(strategy.type()));
+    }
+
+    @Override
+    public List<QuestionResponse> findPublished(Set<UUID> levelIds, Set<UUID> lessonIds, Set<UUID> itemIds,
+                                                Set<QuestionType> types) {
+        String[] supported = supportedTypes.stream()
+            .filter(type -> types.isEmpty() || types.contains(type))
+            .map(QuestionType::name)
+            .toArray(String[]::new);
+
+        return versions.findPublished(levelIds.toArray(UUID[]::new), lessonIds.toArray(UUID[]::new),
+            itemIds.toArray(UUID[]::new), supported).stream().map(mapper::toResponse).toList();
+    }
+}
