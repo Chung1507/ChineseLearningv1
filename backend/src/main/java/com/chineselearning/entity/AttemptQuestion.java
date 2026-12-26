@@ -18,6 +18,7 @@ public class AttemptQuestion {
     private UUID attemptId;
     private UUID questionVersionId;
     private int position;
+    private boolean flagged;
     private BigDecimal maxScore;
     @JdbcTypeCode(SqlTypes.JSON)
     private String contextSnapshot;
@@ -32,6 +33,9 @@ public class AttemptQuestion {
         this.maxScore = BigDecimal.ONE;
         this.contextSnapshot = contextSnapshot;
     }
+
+    public boolean isFlagged() { return flagged; }
+    public void setFlagged(boolean flagged) { this.flagged = flagged; }
 
     public UUID getId() { return id; }
     public UUID getQuestionVersionId() { return questionVersionId; }

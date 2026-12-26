@@ -27,7 +27,7 @@ public interface QuestionVersionRepository extends Repository<QuestionVersion, U
                 WHERE link.question_version_id = version.id
             ), CAST('[]' AS jsonb)),
             'items', COALESCE((
-                SELECT jsonb_agg(jsonb_build_object('id', item.id, 'hanzi', item.hanzi,
+                SELECT jsonb_agg(jsonb_build_object('id', item.id, 'hanzi', coalesce(item.hanzi, item.grammar_pattern),
                     'pinyin', item.pinyin, 'meaningVi', item.meaning_vi) ORDER BY item.id)
                 FROM question_item link JOIN knowledge_item item ON item.id = link.item_id
                 WHERE link.question_version_id = version.id
@@ -42,7 +42,7 @@ public interface QuestionVersionRepository extends Repository<QuestionVersion, U
         SELECT DISTINCT ON (version.question_id) version.*
         FROM question_version version
         WHERE version.review_status = 'APPROVED'
-          AND (:skill = '' OR version.skill = :skill)
+          AND (cardinality(CAST(:skills AS text[])) = 0 OR version.skill = ANY(CAST(:skills AS text[])))
           AND (cardinality(CAST(:questionIds AS uuid[])) = 0
                OR version.question_id = ANY(CAST(:questionIds AS uuid[])))
           AND version.type = ANY(CAST(:types AS text[]))
@@ -64,7 +64,6 @@ public interface QuestionVersionRepository extends Repository<QuestionVersion, U
                     JOIN knowledge_item item ON item.id = relation.item_id
                     JOIN lesson_item assigned ON assigned.item_id = item.id AND assigned.lesson_id = lesson.id
                     WHERE relation.question_version_id = version.id AND item.active
-                      AND (:skill = '' OR item.kind = :skill)
                       AND item.id = ANY(CAST(:itemIds AS uuid[]))
                 ))
           )
@@ -75,7 +74,7 @@ public interface QuestionVersionRepository extends Repository<QuestionVersion, U
         @Param("lessonIds") UUID[] lessonIds,
         @Param("itemIds") UUID[] itemIds,
         @Param("types") String[] types,
-        @Param("skill") String skill,
+        @Param("skills") String[] skills,
         @Param("questionIds") UUID[] questionIds
     );
 }

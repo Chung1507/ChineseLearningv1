@@ -49,13 +49,17 @@ public class KnowledgeServiceImpl implements KnowledgeService {
 
     @Override
     public LessonResponse getLesson(UUID lessonId) {
-        return lessons.findById(lessonId).map(KnowledgeMapper::toResponse)
+        return lessons.findPublicById(lessonId).map(KnowledgeMapper::toResponse)
             .orElseThrow(() -> notFound("LESSON_NOT_FOUND", "Không tìm thấy bài học."));
     }
 
     @Override
-    public List<KnowledgeItemResponse> listItems(UUID lessonId, String keyword) {
-        if (!lessons.existsById(lessonId)) {
+    public List<KnowledgeItemResponse> listItems(UUID lessonId, String keyword, String kind) {
+        if (!List.of("VOCABULARY", "GRAMMAR").contains(kind)) {
+            var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Nhóm kiến thức không hợp lệ.");
+            throw new ErrorResponseException(HttpStatus.BAD_REQUEST, problem, null);
+        }
+        if (lessons.findPublicById(lessonId).isEmpty()) {
             throw notFound("LESSON_NOT_FOUND", "Không tìm thấy bài học.");
         }
 
@@ -65,7 +69,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
             return List.of();
         }
 
-        return items.findPublicVocabulary(lessonId, search).stream().map(KnowledgeMapper::toResponse).toList();
+        return items.findPublicItems(lessonId, search, kind).stream().map(KnowledgeMapper::toResponse).toList();
     }
 
     private static ErrorResponseException notFound(String code, String detail) {

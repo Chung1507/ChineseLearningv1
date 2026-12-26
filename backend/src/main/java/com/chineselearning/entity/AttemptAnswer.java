@@ -47,6 +47,7 @@ public class AttemptAnswer {
 
     public UUID getAttemptQuestionId() { return attemptQuestionId; }
     public String getAnswerData() { return answerData; }
+    public Instant getSavedAt() { return savedAt; }
     public int getRevision() { return revision; }
     public boolean isConfirmed() { return confirmedAt != null; }
     public BigDecimal getEarnedScore() { return earnedScore; }

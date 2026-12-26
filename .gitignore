@@ -3,4 +3,5 @@
 !.env.example
 *.log
 .idea/
-.vscode/
+.vscode/*
+!.vscode/tasks.json

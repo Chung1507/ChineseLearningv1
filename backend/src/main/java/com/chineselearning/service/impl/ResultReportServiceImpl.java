@@ -20,9 +20,8 @@ import com.chineselearning.grading.GradingStatus;
 import com.chineselearning.mapper.ResultReportMapper;
 import com.chineselearning.repository.AttemptAnswerRepository;
 import com.chineselearning.repository.AttemptQuestionRepository;
-import com.chineselearning.repository.AttemptRepository;
 import com.chineselearning.repository.QuestionVersionRepository;
-import com.chineselearning.service.GuestSessionService;
+import com.chineselearning.service.AttemptService;
 import com.chineselearning.service.ResultReportService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -32,17 +31,15 @@ import org.springframework.web.ErrorResponseException;
 
 @Service
 public class ResultReportServiceImpl implements ResultReportService {
-    private final GuestSessionService guests;
-    private final AttemptRepository attempts;
+    private final AttemptService attempts;
     private final AttemptQuestionRepository questions;
     private final AttemptAnswerRepository answers;
     private final QuestionVersionRepository versions;
     private final ResultReportMapper mapper;
 
-    public ResultReportServiceImpl(GuestSessionService guests, AttemptRepository attempts,
+    public ResultReportServiceImpl(AttemptService attempts,
                                    AttemptQuestionRepository questions, AttemptAnswerRepository answers,
                                    QuestionVersionRepository versions, ResultReportMapper mapper) {
-        this.guests = guests;
         this.attempts = attempts;
         this.questions = questions;
         this.answers = answers;
@@ -53,11 +50,8 @@ public class ResultReportServiceImpl implements ResultReportService {
     @Override
     @Transactional
     public ResultReport get(String token, UUID id) {
-        var guest = guests.resolveCurrentGuestId(token).orElseThrow(() ->
-            error(HttpStatus.UNAUTHORIZED, "GUEST_SESSION_REQUIRED", "Hãy khởi tạo phiên khách."));
-        var attempt = attempts.findByIdAndGuestSessionId(id, guest).orElseThrow(() ->
-            error(HttpStatus.NOT_FOUND, "ATTEMPT_NOT_FOUND", "Không tìm thấy bài luyện."));
-        if (!"SUBMITTED".equals(attempt.getStatus())) {
+        var attempt = attempts.owned(token, id);
+        if (!attempt.hasResult()) {
             throw error(HttpStatus.CONFLICT, "RESULT_NOT_READY", "Kết quả chỉ khả dụng sau khi nộp bài.");
         }
         var rows = questions.findAllByAttemptIdOrderByPosition(id);
@@ -69,12 +63,15 @@ public class ResultReportServiceImpl implements ResultReportService {
             saved.get(row.getId()))).toList();
 
         var counts = new EnumMap<GradingStatus, Long>(GradingStatus.class);
+        var bySkill = new LinkedHashMap<String, Totals>();
         var byType = new LinkedHashMap<String, Totals>();
         var byLesson = new LinkedHashMap<String, Totals>();
         var byItem = new LinkedHashMap<String, Totals>();
         var recommendations = new LinkedHashMap<UUID, ResultReport.Recommendation>();
         for (var question : review) {
             counts.merge(question.gradingStatus(), 1L, Long::sum);
+            String skill = question.content().skill();
+            add(bySkill, skill, skill, question);
             String type = question.content().type().name();
             add(byType, type, type, question);
             question.lessons().forEach(lesson -> add(byLesson, lesson.id().toString(), lesson.title(), question));
@@ -89,13 +86,13 @@ public class ResultReportServiceImpl implements ResultReportService {
         var levels = review.stream().flatMap(question -> question.lessons().stream())
             .map(ResultReport.Lesson::levelName).filter(java.util.Objects::nonNull).distinct().toList();
         var groups = review.stream().map(question -> question.content().skill()).distinct().toList();
-        return new ResultReport(id, attempt.getMode(), levels, groups, review.size(), attempt.getEarnedScore(),
+        return new ResultReport(id, attempt.getMode(), attempt.getStatus(), levels, groups, review.size(), attempt.getEarnedScore(),
             attempt.getMaxScore(), percentage(attempt.getEarnedScore(), attempt.getMaxScore()),
             counts.getOrDefault(GradingStatus.CORRECT, 0L), counts.getOrDefault(GradingStatus.INCORRECT, 0L),
             counts.getOrDefault(GradingStatus.PARTIALLY_CORRECT, 0L), counts.getOrDefault(GradingStatus.UNANSWERED, 0L),
             attempt.getStartedAt(), attempt.getFinishedAt(),
             Duration.between(attempt.getStartedAt(), attempt.getFinishedAt()).getSeconds(),
-            breakdown(byType), breakdown(byLesson), breakdown(byItem), new ArrayList<>(recommendations.values()), review);
+            breakdown(bySkill), breakdown(byType), breakdown(byLesson), breakdown(byItem), new ArrayList<>(recommendations.values()), review);
     }
 
     private static void add(Map<String, Totals> totals, String id, String label, ResultReport.Review question) {

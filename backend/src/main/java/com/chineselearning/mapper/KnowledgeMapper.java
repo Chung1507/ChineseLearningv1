@@ -20,6 +20,6 @@ public final class KnowledgeMapper {
     }
 
     public static KnowledgeItemResponse toResponse(KnowledgeItem item) {
-        return new KnowledgeItemResponse(item.getId(), item.getHanzi(), item.getPinyin(), item.getMeaningVi());
+        return new KnowledgeItemResponse(item.getId(), item.getHanzi(), item.getPinyin(), item.getMeaningVi(), item.getGrammarPattern());
     }
 }

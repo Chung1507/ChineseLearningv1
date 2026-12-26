@@ -6,11 +6,15 @@ import {
 } from 'antd'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError } from '../../lib/api'
-import { activePracticeKey, type Answer } from '../practice/practiceApi'
+import { skillLabels, type Skill } from '../../lib/skills'
+import { activePracticeKey, formatAnswer } from '../practice/practiceApi'
+import { StrokeCanvas } from '../practice/StrokeCanvas'
 import { resultQuery, retryAttempt, type Breakdown, type RetryMode, type Review } from './resultApi'
 
 const typeLabels: Record<string, string> = {
   SINGLE_CHOICE: 'Trắc nghiệm', HANZI_INPUT: 'Nhập chữ Hán', PINYIN_INPUT: 'Nhập Pinyin',
+  MULTIPLE_CHOICE: 'Chọn nhiều đáp án', TRUE_FALSE: 'Đúng/sai', FILL_IN_BLANK: 'Điền chỗ trống',
+  MATCHING: 'Ghép cặp', WORD_ORDER: 'Sắp xếp từ', HANDWRITING: 'Viết tay', TRANSLATION: 'Dịch',
 }
 const filters = [
   { label: 'Tất cả', value: 'ALL' }, { label: 'Đúng', value: 'CORRECT' },
@@ -26,12 +30,6 @@ function statusLabel(question: Review) {
     case 'PARTIALLY_CORRECT': return 'Đúng một phần'
     default: return question.userAnswer && !question.confirmed ? 'Nháp chưa xác nhận' : 'Chưa trả lời'
   }
-}
-
-function displayAnswer(answer: Answer | null, question: Review) {
-  if (!answer) return '—'
-  if ('text' in answer) return answer.text || '—'
-  return question.content.options.find(option => option.id === answer.optionId)?.text ?? answer.optionId
 }
 
 function BreakdownCard({ title, rows, types = false }: { title: string; rows: Breakdown[]; types?: boolean }) {
@@ -77,7 +75,7 @@ export function ResultPage() {
         setScopeChange({ mode, unavailable: error.problem.unavailableQuestionIds, count: error.problem.availableCount })
       } else {
         setFailure(error instanceof Error ? error.message : 'Không thể tạo bài luyện lại.')
-        if (error instanceof ApiError && error.problem.code === 'ACTIVE_ATTEMPT_EXISTS') {
+        if (error instanceof ApiError && ['ACTIVE_ATTEMPT_EXISTS', 'ACTIVE_ATTEMPT_LIMIT'].includes(error.problem.code ?? '')) {
           setActive(error.problem.attemptId)
         }
       }
@@ -102,13 +100,14 @@ export function ResultPage() {
   const report = query.data
   const visible = report.questions.filter(question => filter === 'ALL' || question.gradingStatus === filter)
   const lessons = report.byLesson.map(lesson => lesson.label)
-  return <Flex vertical gap={16}>
-    <Typography.Title level={1}>Kết quả luyện tập</Typography.Title>
-    <Card>
+  return <Flex vertical gap={16} className="result-page">
+    <Typography.Title level={1}>{report.mode === 'TEST' ? 'Kết quả kiểm tra' : 'Kết quả luyện tập'}</Typography.Title>
+    <Card className="score-card">
       <Flex vertical gap={12}>
         <Flex wrap gap={8}>
-          <Tag>{report.mode === 'PRACTICE' ? 'Luyện tập' : report.mode}</Tag>
-          {report.knowledgeGroups.map(group => <Tag key={group}>{group === 'VOCABULARY' ? 'Từ vựng' : group}</Tag>)}
+          <Tag>{report.mode === 'PRACTICE' ? 'Luyện tập' : 'Kiểm tra'}</Tag>
+          {report.status === 'EXPIRED' && <Tag color="warning">Hết giờ</Tag>}
+          {report.knowledgeGroups.map(group => <Tag key={group}>{skillLabels[group as Skill] ?? group}</Tag>)}
           {report.levelNames.map(level => <Tag key={level}>{level}</Tag>)}
         </Flex>
         {!!lessons.length && <Typography.Text>Bài học · {lessons.join(', ')}</Typography.Text>}
@@ -124,9 +123,9 @@ export function ResultPage() {
           <Col xs={12} sm={6}><Statistic title="Đúng một phần" value={report.partiallyCorrect} /></Col>
           <Col xs={12} sm={6}><Statistic title="Chưa trả lời / xác nhận" value={report.unanswered} /></Col>
         </Row>
-        <Typography.Text type="secondary">Tạo {dateFormat.format(new Date(report.startedAt))} · Nộp {dateFormat.format(new Date(report.finishedAt))}</Typography.Text>
+        <Typography.Text type="secondary">Tạo {dateFormat.format(new Date(report.startedAt))} · {report.status === 'EXPIRED' ? 'Hết giờ' : 'Nộp'} {dateFormat.format(new Date(report.finishedAt))}</Typography.Text>
         <Typography.Text type="secondary">
-          Từ lúc tạo đến lúc nộp: {Math.floor(report.elapsedSeconds / 60)} phút {report.elapsedSeconds % 60} giây
+          Thời gian làm bài {Math.floor(report.elapsedSeconds / 60)} phút {report.elapsedSeconds % 60} giây
         </Typography.Text>
       </Flex>
     </Card>
@@ -140,6 +139,8 @@ export function ResultPage() {
     </Flex>
     {failure && <Alert type="error" title={failure}
       action={active && <Link to={`/practice/${active}`}>Mở bài đang làm</Link>} />}
+    {!!report.bySkill?.length && <BreakdownCard title="Theo nhóm kiến thức"
+      rows={report.bySkill.map(row => ({ ...row, label: skillLabels[row.label as Skill] ?? row.label }))} />}
     <Row gutter={[16, 16]}>
       <Col xs={24} md={12}><BreakdownCard title="Theo loại câu hỏi" rows={report.byType} types /></Col>
       <Col xs={24} md={12}><BreakdownCard title="Theo bài học" rows={report.byLesson} /></Col>
@@ -170,8 +171,11 @@ export function ResultPage() {
           children: <Flex vertical gap={8}>
             <Typography.Text strong>{typeLabels[question.content.type]} · {question.content.text}</Typography.Text>
             {!!question.content.options.length && <ul>{question.content.options.map(option => <li key={option.id}>{option.text}</li>)}</ul>}
-            <Typography.Text>Đáp án của bạn: {displayAnswer(question.userAnswer, question)}</Typography.Text>
-            <Typography.Text>Đáp án đúng: {displayAnswer(question.correctAnswer, question)}</Typography.Text>
+            <Typography.Text>Đáp án của bạn: {formatAnswer(question.userAnswer, question.content)}</Typography.Text>
+            <Typography.Text>Đáp án đúng: {formatAnswer(question.correctAnswer, question.content)}</Typography.Text>
+            {question.userAnswer && 'strokes' in question.userAnswer && <StrokeCanvas strokes={question.userAnswer.strokes} disabled />}
+            {'strokes' in question.correctAnswer && <StrokeCanvas strokes={question.correctAnswer.strokes} disabled />}
+            {question.content.passage && <Typography.Paragraph>{question.content.passage}</Typography.Paragraph>}
             {question.explanation && <Typography.Text>Giải thích: {question.explanation}</Typography.Text>}
             {!!question.items.length && <Typography.Text type="secondary">
               Mục liên quan: {question.items.map(item => item.hanzi ?? item.meaningVi).join(', ')}

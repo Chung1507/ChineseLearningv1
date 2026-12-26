@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { answerValue, saveAnswer, type PracticeQuestion } from './practiceApi'
+import { ApiError } from '../../lib/api'
+import { answerValue, draftAnswer, saveAnswer, type PracticeQuestion } from './practiceApi'
 
 type SaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error'
 
@@ -8,6 +9,7 @@ export function useDraftAnswer(id: string, question: PracticeQuestion, onSaved: 
   const [value, setValue] = useState(initial)
   const [status, setStatus] = useState<SaveState>(question.answer ? 'saved' : 'idle')
   const [error, setError] = useState('')
+  const [stale, setStale] = useState(false)
   const [composing, setComposing] = useState(false)
   const latest = useRef(initial)
   const saved = useRef(initial)
@@ -42,7 +44,7 @@ export function useDraftAnswer(id: string, question: PracticeQuestion, onSaved: 
         while (active.current && !locked.current && !composition.current && latest.current !== saved.current) {
           const sending = latest.current
           setStatus('saving')
-          const payload = question.content.type === 'SINGLE_CHOICE' ? { optionId: sending } : { text: sending }
+          const payload = draftAnswer(question.content.type, sending)
           const response = await saveAnswer(id, question.questionId, payload, revision.current)
           revision.current = response.revision
           saved.current = sending
@@ -51,6 +53,7 @@ export function useDraftAnswer(id: string, question: PracticeQuestion, onSaved: 
         if (active.current) setStatus(latest.current === saved.current ? 'saved' : 'pending')
       } catch (failure) {
         if (active.current) {
+          setStale(failure instanceof ApiError && ['STALE_ANSWER', 'ANSWER_CONFIRMED'].includes(failure.problem.code ?? ''))
           setError(failure instanceof Error ? failure.message : 'Không thể lưu đáp án.')
           setStatus('error')
         }
@@ -90,6 +93,18 @@ export function useDraftAnswer(id: string, question: PracticeQuestion, onSaved: 
     clearTimeout(timer.current)
   }
 
-  return { value, status, error, composing, change, compose, flush, lock }
+  function reset(updated: PracticeQuestion) {
+    const next = answerValue(updated.answer)
+    latest.current = next
+    saved.current = next
+    revision.current = updated.revision
+    locked.current = updated.status === 'CONFIRMED'
+    setValue(next)
+    setError('')
+    setStale(false)
+    setStatus(updated.answer ? 'saved' : 'idle')
+  }
+
+  return { value, status, error, stale, composing, change, compose, flush, lock, reset }
 }
 

@@ -13,14 +13,18 @@ import java.util.UUID;
 import com.chineselearning.service.GuestSessionService;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "debug=true")
+@ExtendWith(OutputCaptureExtension.class)
 class ChineseLearningApplicationTests {
 
     @LocalServerPort
@@ -42,12 +46,45 @@ class ChineseLearningApplicationTests {
     }
 
     @Test
-    void otherRoutesAreDeniedByDefault() throws Exception {
-        assertThat(get("/api/v1/attempts").statusCode()).isEqualTo(403);
+    void historyRequiresAnAuthenticatedAccount() throws Exception {
+        assertThat(get("/api/v1/attempts").statusCode()).isEqualTo(401);
     }
 
     @Test
-    void initializesAndReusesGuestSession() throws Exception {
+    void testExpiresAndGradesOnlySavedAnswersWithoutLeakingFeedback() throws Exception {
+        var owner = guest();
+        try (var attempt = new PracticeFixture(owner, 2)) {
+            jdbc.update("UPDATE attempt SET mode = 'TEST', expires_at = now() + interval '1 minute' WHERE id = ?", attempt.id);
+            String root = "/api/v1/attempts/" + attempt.id;
+            String question = attempt.questions.getFirst().toString();
+            String answer = root + "/answers/" + question;
+            String input = "{\"answer\":{\"text\":\"学生\"},\"revision\":0}";
+            assertThat(read(call(owner, "PUT", answer, input), 200, "$.revision")).isEqualTo(1);
+            assertThat(call(owner, "PUT", answer, "{\"answer\":{\"text\":\"老师\"},\"revision\":0}").statusCode())
+                .isEqualTo(409);
+            var flag = call(owner, "PUT", root + "/questions/" + question + "/flag", "{\"flagged\":true}");
+            assertThat(read(flag, 200, "$.flagged")).isEqualTo(true);
+            assertThat(flag.body()).doesNotContain("correctAnswer", "gradingStatus", "explanation");
+            assertThat(call(owner, "POST", answer + "/confirm", null).statusCode()).isEqualTo(409);
+            assertThat(call(owner, "GET", root, null).body()).doesNotContain("correctAnswer", "gradingStatus", "explanation");
+            assertThat(call(owner, "GET", root + "/result", null).statusCode()).isEqualTo(409);
+
+            jdbc.update("UPDATE attempt SET expires_at = clock_timestamp() WHERE id = ?", attempt.id);
+            assertThat(call(owner, "PUT", answer, "{\"answer\":{\"text\":\"老师\"},\"revision\":1}").statusCode())
+                .isEqualTo(409);
+            assertThat(jdbc.queryForObject("SELECT status FROM attempt WHERE id = ?", String.class, attempt.id))
+                .isEqualTo("EXPIRED");
+            var result = call(owner, "POST", root + "/submit", null);
+            assertThat(read(result, 200, "$.status")).isEqualTo("EXPIRED");
+            assertThat(read(result, 200, "$.earnedScore")).isEqualTo(1.0);
+            assertThat(read(result, 200, "$.unanswered")).isEqualTo(1);
+            assertThat(call(owner, "POST", root + "/submit", null).body()).isEqualTo(result.body());
+            assertThat(read(call(owner, "GET", root + "/result", null), 200, "$.correct")).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void initializesAndReusesGuestSession(CapturedOutput output) throws Exception {
         var initial = get("/api/v1/session");
         String token = guestToken(initial);
         UUID id = guestSessions.resolveCurrentGuestId(token).orElseThrow();
@@ -57,7 +94,10 @@ class ChineseLearningApplicationTests {
             .anySatisfy(cookie -> assertThat(cookie).startsWith("JSESSIONID="));
         assertThat(initial.headers().firstValue("Cache-Control")).hasValue("no-store");
         assertThat(initial.body()).doesNotContain(token, id.toString());
-        assertThat(JsonPath.<String>read(initial.body(), "$.csrfToken")).isNotBlank();
+        String csrfToken = JsonPath.read(initial.body(), "$.csrfToken");
+        assertThat(csrfToken).isNotBlank();
+        assertThat(output.getAll().contains(token) || output.getAll().contains(csrfToken))
+            .as("request processing must not log guest or CSRF tokens").isFalse();
         assertThat(jdbc.queryForObject("select token_hash from guest_session where id = ?", String.class, id))
             .isEqualTo(hash(token));
         assertThat(guestToken(getSession(token))).isEqualTo(token);
@@ -213,6 +253,57 @@ class ChineseLearningApplicationTests {
             assertThat(read(summary, 200, "$.earnedScore")).isEqualTo(read(detail, 200, "$.earnedScore"));
             assertThat(read(summary, 200, "$.unanswered")).isEqualTo(confirmation.statusCode() == 409 ? 1 : 0);
             assertThat(call(owner, "POST", root + "/submit", null).body()).isEqualTo(summary.body());
+        }
+    }
+
+    @Test
+    void testListeningKeepsTranscriptPrivateAndSharesTwoAtomicPlays() throws Exception {
+        var preview = call(guest(), "POST", "/api/v1/attempts/preview", """
+            {"scope": {}, "mode": "TEST", "questionCount": 1, "skills": ["LISTENING"]}
+            """);
+        assertThat(read(preview, 422, "$.code")).isEqualTo("INVALID_SCOPE");
+        var owner = guest();
+        var other = guest();
+        UUID stimulus = jdbc.queryForObject("""
+            INSERT INTO stimulus_version(external_id, version_no, kind, text_content)
+            VALUES (?, 1, 'LISTENING', 'TRANSCRIPT_ONLY') RETURNING id
+            """, UUID.class, "audio-test-" + UUID.randomUUID());
+        String cacheKey = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+            .digest("espeak-ng|1|cmn|zh-CN|TRANSCRIPT_ONLY".getBytes(StandardCharsets.UTF_8)));
+        try (var attempt = new PracticeFixture(owner, 2)) {
+            jdbc.update("UPDATE attempt SET mode = 'TEST' WHERE id = ?", attempt.id);
+            jdbc.update("""
+                UPDATE question_version SET skill = 'LISTENING', stimulus_version_id = ?
+                WHERE id IN (SELECT question_version_id FROM attempt_question WHERE attempt_id = ?)
+                """, stimulus, attempt.id);
+            String root = "/api/v1/attempts/" + attempt.id;
+            String play = root + "/audio/" + stimulus + "/play";
+            assertThat(call(other, "POST", play, null).statusCode()).isEqualTo(404);
+            assertThat(call(owner, "POST", root + "/audio/" + UUID.randomUUID() + "/play", null).statusCode())
+                .isEqualTo(404);
+            var unavailable = call(owner, "POST", play, null);
+            assertThat(unavailable.statusCode()).isEqualTo(503);
+            assertThat(unavailable.body()).doesNotContain("TRANSCRIPT_ONLY");
+            assertThat(call(owner, "GET", root, null).body()).doesNotContain("TRANSCRIPT_ONLY");
+
+            byte[] wav = HexFormat.of().parseHex("524946462600000057415645666d74201000000001000100401f0000803e00000200100064617461020000000000");
+            jdbc.update("INSERT INTO stimulus_audio_cache(cache_key, audio) VALUES (?, ?)", cacheKey, wav);
+            try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                var first = executor.submit(() -> call(owner, "POST", play, null));
+                var second = executor.submit(() -> call(owner, "POST", play, null));
+                var third = executor.submit(() -> call(owner, "POST", play, null));
+                var responses = java.util.List.of(first.get(), second.get(), third.get());
+                assertThat(responses.stream().map(HttpResponse::statusCode).toList()).containsExactlyInAnyOrder(200, 200, 409);
+                assertThat(responses.stream().flatMap(response -> response.headers().firstValue("X-Audio-Plays-Remaining").stream())
+                    .toList()).containsExactlyInAnyOrder("0", "1");
+                assertThat(responses).allMatch(response -> !response.body().contains("TRANSCRIPT_ONLY"));
+            }
+            assertThat(read(call(owner, "POST", root + "/submit", null), 200, "$.maxScore")).isEqualTo(2.0);
+            assertThat(read(call(owner, "GET", root + "/result", null), 200, "$.bySkill.length()")).isEqualTo(1);
+            assertThat(call(owner, "POST", play, null).statusCode()).isEqualTo(409);
+        } finally {
+            jdbc.update("DELETE FROM stimulus_audio_cache WHERE cache_key = ?", cacheKey);
+            jdbc.update("DELETE FROM stimulus_version WHERE id = ?", stimulus);
         }
     }
 

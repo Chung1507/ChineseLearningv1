@@ -38,7 +38,8 @@ public class KnowledgeController {
     }
 
     @GetMapping("/lessons/{id}/items")
-    public List<KnowledgeItemResponse> listItems(@PathVariable UUID id, @RequestParam(defaultValue = "") String q) {
-        return knowledge.listItems(id, q);
+    public List<KnowledgeItemResponse> listItems(@PathVariable UUID id, @RequestParam(defaultValue = "") String q,
+                                                 @RequestParam(defaultValue = "VOCABULARY") String kind) {
+        return knowledge.listItems(id, q, kind);
     }
 }

@@ -8,6 +8,9 @@ import com.chineselearning.dto.response.QuestionResponse;
 import com.chineselearning.entity.QuestionType;
 
 public interface QuestionBankService {
+    List<QuestionResponse> findPublishedForSkills(Set<UUID> levelIds, Set<UUID> lessonIds, Set<UUID> itemIds,
+                                                   Set<String> skills);
+
     List<QuestionResponse> findPublishedRetry(Set<UUID> levelIds, Set<UUID> lessonIds, Set<UUID> itemIds,
                                               Set<UUID> questionIds);
     List<QuestionResponse> findPublishedVocabulary(Set<UUID> levelIds, Set<UUID> lessonIds, Set<UUID> itemIds);

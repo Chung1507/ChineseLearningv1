@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -67,6 +68,29 @@ public class AttemptController {
     @GetMapping("/active")
     public ResponseEntity<AttemptDetail> active(@CookieValue(name = COOKIE_NAME, required = false) String token) {
         return attempts.active(token).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @GetMapping
+    public AttemptDetail.History history(@RequestParam(required = false) String status,
+                                         @RequestParam(defaultValue = "0") int page) {
+        return attempts.history(status, page);
+    }
+
+    @GetMapping("/guest-active")
+    public ResponseEntity<UUID> guestActive(@CookieValue(name = COOKIE_NAME, required = false) String token) {
+        return attempts.guestActive(token).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @PostMapping("/{id}/claim")
+    public AttemptDetail claim(@CookieValue(name = COOKIE_NAME, required = false) String token, @PathVariable UUID id) {
+        return attempts.claim(token, id);
+    }
+
+    @PutMapping("/{id}/questions/{questionId}/flag")
+    public AttemptDetail.Question flag(@CookieValue(name = COOKIE_NAME, required = false) String token,
+                                       @PathVariable UUID id, @PathVariable UUID questionId,
+                                       @Valid @RequestBody AttemptUpdate.Flag input) {
+        return attempts.flag(token, id, questionId, input.flagged());
     }
 
     @GetMapping("/{id}")

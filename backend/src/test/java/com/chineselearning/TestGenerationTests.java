@@ -1,6 +1,7 @@
 package com.chineselearning;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -57,6 +58,31 @@ class TestGenerationTests {
             new PracticeConfiguration.Scope(Set.of(), Set.of(), Set.of(invalidItem)), Set.of("VOCABULARY"), 1);
         assertThatExceptionOfType(ErrorResponseException.class).isThrownBy(() -> service.preview(invalid))
             .satisfies(error -> assertThat(error.getBody().getProperties()).containsEntry("code", "INVALID_SCOPE"));
+    }
+
+    @Test
+    void previewsAndGeneratesAutomaticAndManualAllocationsAcrossSkills() {
+        var vocabulary = List.of(question(), question(), question());
+        var grammar = new QuestionResponse(UUID.randomUUID(), UUID.randomUUID(), 1, QuestionType.HANZI_INPUT,
+            "GRAMMAR", "Prompt", List.of());
+        allowItem(vocabulary);
+        var selected = Set.of("VOCABULARY", "GRAMMAR");
+        when(bank.findPublishedForSkills(scope.levelIds(), scope.lessonIds(), scope.itemIds(), selected))
+            .thenReturn(List.of(vocabulary.get(0), vocabulary.get(1), vocabulary.get(2), grammar));
+
+        var automatic = new PracticeConfiguration("TEST", scope, selected, 3, 10, null);
+        assertThat(service.preview(automatic).availableCount()).isEqualTo(4);
+        assertThat(service.preview(automatic).sufficient()).isFalse();
+        assertThat(service.preview(automatic).groups().getFirst().requestedCount()).isEqualTo(2);
+
+        var manual = new PracticeConfiguration("TEST", scope, selected, 3, null,
+            Map.of("VOCABULARY", 2, "GRAMMAR", 1));
+        assertThat(service.preview(manual).sufficient()).isTrue();
+        assertThat(service.generate(manual)).hasSize(3).doesNotHaveDuplicates().contains(grammar);
+
+        var invalid = new PracticeConfiguration("TEST", scope, selected, 3, null, Map.of("VOCABULARY", 3));
+        assertThatExceptionOfType(ErrorResponseException.class).isThrownBy(() -> service.preview(invalid))
+            .satisfies(error -> assertThat(error.getBody().getProperties()).containsEntry("code", "INVALID_CONFIGURATION"));
     }
 
     private void allowItem(List<QuestionResponse> questions) {

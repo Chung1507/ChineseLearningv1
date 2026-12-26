@@ -10,10 +10,10 @@ import com.chineselearning.grading.GradingStatus;
 import tools.jackson.databind.JsonNode;
 
 public record AttemptDetail(UUID attemptId, String status, int currentPosition, List<String> levelNames, List<Question> questions,
-                            Summary summary) {
+                            Summary summary, String mode, Instant expiresAt, Instant serverTime) {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Question(UUID questionId, int position, QuestionResponse content, String status,
-                           JsonNode answer, int revision, BigDecimal maxScore, GradingStatus gradingStatus,
+                           JsonNode answer, int revision, boolean flagged, BigDecimal maxScore, GradingStatus gradingStatus,
                            BigDecimal earnedScore, Feedback feedback) {
     }
 
@@ -24,6 +24,13 @@ public record AttemptDetail(UUID attemptId, String status, int currentPosition, 
     public record Summary(UUID attemptId, String status, Instant finishedAt, BigDecimal earnedScore,
                           BigDecimal maxScore, BigDecimal scorePercentage, long correct, long incorrect,
                           long partiallyCorrect, long unanswered) {
+    }
+
+    public record ListItem(UUID attemptId, String mode, String status, Instant startedAt,
+                           Instant expiresAt, Instant finishedAt, BigDecimal earnedScore, BigDecimal maxScore) {
+    }
+
+    public record History(List<ListItem> items, boolean hasNext) {
     }
 
     public record Progress(int currentPosition) {

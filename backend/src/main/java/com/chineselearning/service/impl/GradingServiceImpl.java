@@ -8,6 +8,7 @@ import com.chineselearning.dto.request.GradingRequest;
 import com.chineselearning.entity.QuestionType;
 import com.chineselearning.exception.InvalidQuestionDataException;
 import com.chineselearning.grading.GradingResult;
+import com.chineselearning.grading.AdvancedGrading;
 import com.chineselearning.grading.GradingStrategy;
 import com.chineselearning.mapper.QuestionMapper;
 import com.chineselearning.repository.QuestionVersionRepository;
@@ -40,6 +41,10 @@ public class GradingServiceImpl implements GradingService {
         var version = versions.findById(request.questionVersionId())
             .orElseThrow(() -> new InvalidQuestionDataException("Question version does not exist: " + request.questionVersionId()));
         mapper.requireSupportedSchema(version);
+        if (AdvancedGrading.TYPES.contains(version.getType())) {
+            return AdvancedGrading.grade(version.getType(), mapper.readObject(version.getAnswerKey(), "answer key"),
+                request.answer(), request.maxScore());
+        }
         GradingStrategy strategy = strategies.get(version.getType());
         if (strategy == null) {
             throw new InvalidQuestionDataException("Grading is not supported for question type " + version.getType());

@@ -18,6 +18,7 @@ public class QuestionVersion {
     @Id
     private UUID id;
     private UUID questionId;
+    private UUID stimulusVersionId;
     private int versionNo;
     private int schemaVersion;
     private String skill;
@@ -36,6 +37,7 @@ public class QuestionVersion {
     }
 
     public UUID getId() { return id; }
+    public UUID getStimulusVersionId() { return stimulusVersionId; }
     public UUID getQuestionId() { return questionId; }
     public int getVersionNo() { return versionNo; }
     public int getSchemaVersion() { return schemaVersion; }

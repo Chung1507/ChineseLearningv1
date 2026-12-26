@@ -17,6 +17,8 @@ public class Attempt {
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
     private UUID guestSessionId;
+    private UUID userId;
+    private Instant expiresAt;
     private String mode;
     private String status;
     @JdbcTypeCode(SqlTypes.JSON)
@@ -39,6 +41,18 @@ public class Attempt {
         this.lastActiveAt = now;
         this.maxScore = BigDecimal.valueOf(questionCount);
     }
+
+    public void claim(UUID ownerId) {
+        userId = ownerId;
+        guestSessionId = null;
+    }
+
+    public void setDeadline(Instant deadline) {
+        expiresAt = deadline;
+    }
+
+    public Instant getExpiresAt() { return expiresAt; }
+    public boolean hasResult() { return "SUBMITTED".equals(status) || "EXPIRED".equals(status); }
 
     public UUID getId() { return id; }
     public String getStatus() { return status; }
@@ -64,6 +78,11 @@ public class Attempt {
         maxScore = maximum;
         finishedAt = now;
         touch(now);
+    }
+
+    public void expire(BigDecimal score, BigDecimal maximum) {
+        submit(score, maximum, expiresAt);
+        status = "EXPIRED";
     }
 
     public void cancel(Instant now) {

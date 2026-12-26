@@ -9,11 +9,11 @@ import com.chineselearning.grading.GradingStatus;
 import tools.jackson.databind.JsonNode;
 
 public record ResultReport(
-    UUID attemptId, String mode, List<String> levelNames, List<String> knowledgeGroups,
+    UUID attemptId, String mode, String status, List<String> levelNames, List<String> knowledgeGroups,
     int questionCount, BigDecimal earnedScore, BigDecimal maxScore, BigDecimal scorePercentage,
     long correct, long incorrect, long partiallyCorrect, long unanswered,
     Instant startedAt, Instant finishedAt, long elapsedSeconds,
-    List<Breakdown> byType, List<Breakdown> byLesson, List<Breakdown> byItem,
+    List<Breakdown> bySkill, List<Breakdown> byType, List<Breakdown> byLesson, List<Breakdown> byItem,
     List<Recommendation> recommendations, List<Review> questions
 ) {
     public record Lesson(UUID id, String title, String levelName) {}

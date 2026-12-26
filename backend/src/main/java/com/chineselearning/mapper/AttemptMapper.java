@@ -36,7 +36,7 @@ public class AttemptMapper {
         boolean confirmed = answer != null && answer.isConfirmed();
         String status = confirmed ? "CONFIRMED" : submitted ? "UNANSWERED" : answer != null ? "DRAFT" : "UNANSWERED";
         return new AttemptDetail.Question(row.getId(), row.getPosition(), content(row, version), status,
-            answer == null ? null : json.readTree(answer.getAnswerData()), answer == null ? 0 : answer.getRevision(),
+            answer == null ? null : json.readTree(answer.getAnswerData()), answer == null ? 0 : answer.getRevision(), row.isFlagged(),
             row.getMaxScore(), confirmed ? answer.getGradingStatus() : submitted ? GradingStatus.UNANSWERED : null,
             confirmed ? answer.getEarnedScore() : submitted ? BigDecimal.ZERO.setScale(4) : null,
             confirmed ? feedback(row, version, answer) : null);
@@ -57,6 +57,6 @@ public class AttemptMapper {
     }
 
     public static String answerField(QuestionType type) {
-        return type == QuestionType.SINGLE_CHOICE ? "optionId" : "text";
+        return type.answerField();
     }
 }

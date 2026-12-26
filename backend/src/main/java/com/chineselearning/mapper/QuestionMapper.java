@@ -17,18 +17,29 @@ import tools.jackson.databind.ObjectMapper;
 public class QuestionMapper {
     private final ObjectMapper json;
 
-    public QuestionMapper(ObjectMapper json) {
-        this.json = json;
-    }
+    private com.chineselearning.repository.StimulusRepository stimuli;
+
+    public QuestionMapper(ObjectMapper json) { this.json = json; }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setStimuli(com.chineselearning.repository.StimulusRepository stimuli) { this.stimuli = stimuli; }
 
     public QuestionResponse toResponse(QuestionVersion version) {
         requireSupportedSchema(version);
         JsonNode prompt = readObject(version.getPrompt(), "prompt");
-        List<QuestionResponse.Option> options = version.getType() == QuestionType.SINGLE_CHOICE
-            ? readOptions(prompt.path("options")) : List.of();
-
+        var type = version.getType();
+        var stimulus = stimuli == null ? null : stimuli.find(version.getStimulusVersionId()).orElse(null);
         return new QuestionResponse(version.getQuestionId(), version.getId(), version.getVersionNo(),
-            version.getType(), version.getSkill(), requiredText(prompt, "text"), options);
+            type, version.getSkill(), requiredText(prompt, "text"),
+            type == QuestionType.SINGLE_CHOICE || type == QuestionType.MULTIPLE_CHOICE ? readOptions(prompt.path("options"), 2) : List.of(),
+            type == QuestionType.WORD_ORDER ? readOptions(prompt.path("tokens"), 2) : List.of(),
+            type == QuestionType.FILL_IN_BLANK ? readOptions(prompt.path("blanks"), 1) : List.of(),
+            type == QuestionType.MATCHING ? readOptions(prompt.path("left"), 1) : List.of(),
+            type == QuestionType.MATCHING ? readOptions(prompt.path("right"), 1) : List.of(),
+            type == QuestionType.HANDWRITING ? requiredText(prompt, "target") : null,
+            stimulus == null ? null : stimulus.id(),
+            stimulus != null && "READING".equals(version.getSkill()) && "READING".equals(stimulus.kind())
+                ? stimulus.textContent() : null);
     }
 
     public void requireSupportedSchema(QuestionVersion version) {
@@ -51,9 +62,9 @@ public class QuestionMapper {
         throw new InvalidQuestionDataException("Invalid question " + field);
     }
 
-    private static List<QuestionResponse.Option> readOptions(JsonNode nodes) {
-        if (!nodes.isArray() || nodes.size() < 2) {
-            throw new InvalidQuestionDataException("Single choice requires at least two options");
+    private static List<QuestionResponse.Option> readOptions(JsonNode nodes, int minimum) {
+        if (!nodes.isArray() || nodes.size() < minimum) {
+            throw new InvalidQuestionDataException("Invalid question option list");
         }
 
         var options = new ArrayList<QuestionResponse.Option>();

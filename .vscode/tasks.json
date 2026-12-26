@@ -1,0 +1,30 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "ChineseLearning: Run Backend and Frontend",
+      "dependsOn": ["ChineseLearning: Backend", "ChineseLearning: Frontend"],
+      "dependsOrder": "parallel",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "ChineseLearning: Backend",
+      "type": "process",
+      "command": "cmd.exe",
+      "args": ["/d", "/c", "run.bat", "backend"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "chineselearning" },
+      "problemMatcher": []
+    },
+    {
+      "label": "ChineseLearning: Frontend",
+      "type": "process",
+      "command": "cmd.exe",
+      "args": ["/d", "/c", "run.bat", "frontend"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "chineselearning" },
+      "problemMatcher": []
+    }
+  ]
+}

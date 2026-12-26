@@ -10,5 +10,5 @@ public interface KnowledgeService {
     List<HskLevelResponse> listLevels();
     List<LessonResponse> listLessons(UUID levelId);
     LessonResponse getLesson(UUID lessonId);
-    List<KnowledgeItemResponse> listItems(UUID lessonId, String keyword);
+    List<KnowledgeItemResponse> listItems(UUID lessonId, String keyword, String kind);
 }

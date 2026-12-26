@@ -4,12 +4,19 @@ import java.util.Optional;
 import java.util.UUID;
 
 import com.chineselearning.dto.request.AttemptUpdate;
+import com.chineselearning.entity.Attempt;
 import com.chineselearning.dto.request.PracticeConfiguration;
 import com.chineselearning.dto.request.RetryAttempt;
 import com.chineselearning.dto.response.AttemptDetail;
 import com.chineselearning.dto.response.AttemptResponse;
 
 public interface AttemptService {
+    Attempt owned(String token, UUID id);
+    Optional<UUID> guestActive(String token);
+    AttemptDetail claim(String token, UUID id);
+    AttemptDetail.History history(String status, int page);
+    AttemptDetail.Question flag(String token, UUID id, UUID questionId, boolean flagged);
+
     AttemptResponse create(String guestToken, PracticeConfiguration config);
     AttemptResponse retry(String guestToken, UUID id, RetryAttempt input);
     AttemptResponse.Availability preview(String guestToken, PracticeConfiguration config);

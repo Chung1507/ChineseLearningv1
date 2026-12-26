@@ -28,6 +28,7 @@ export type Review = {
 }
 type ResultReport = Summary & {
   mode: string
+  status: 'SUBMITTED' | 'EXPIRED'
   levelNames: string[]
   knowledgeGroups: string[]
   questionCount: number
@@ -37,6 +38,7 @@ type ResultReport = Summary & {
   startedAt: string
   finishedAt: string
   elapsedSeconds: number
+  bySkill: Breakdown[]
   byType: Breakdown[]
   byLesson: Breakdown[]
   byItem: Breakdown[]
