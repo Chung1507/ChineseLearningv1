@@ -107,6 +107,8 @@ class SecurityConfig {
                 .logoutSuccessHandler((request, response, authentication) -> response.setStatus(204)))
             .cors(cors -> cors.configurationSource(request -> new CorsConfiguration()))
             .authorizeHttpRequests(requests -> requests
+                .requestMatchers(HttpMethod.GET, SpaRoutes.PAGES).permitAll()
+                .requestMatchers(HttpMethod.GET, "/index.html", "/assets/**").permitAll()
                 .requestMatchers(HttpMethod.GET,
                     "/actuator/health", "/api/v1/session", "/api/v1/me", "/api/v1/levels", "/api/v1/settings",
                     "/oauth2/authorization/google", "/oauth2/authorization/google-reauth", "/login/oauth2/code/google",
