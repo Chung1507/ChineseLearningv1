@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit;
 import com.chineselearning.repository.StimulusRepository;
 import com.chineselearning.repository.StimulusRepository.Stimulus;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
@@ -42,13 +43,20 @@ public class ListeningAudio {
     }
 
     public boolean available(UUID id, boolean browserAllowed) {
-        return listening(id).filter(stimulus -> canSynthesize(stimulus) && (browserAllowed
+        return listening(id).filter(stimulus -> canSynthesize(stimulus) && (recording(stimulus).exists() || browserAllowed
             || db.sql("SELECT EXISTS (SELECT 1 FROM stimulus_audio_cache WHERE cache_key = ?)")
                 .param(key(stimulus)).query(Boolean.class).single()
             || engineEnabled())).isPresent();
     }
 
     public Optional<byte[]> render(Stimulus stimulus) {
+        try (var input = recording(stimulus).getInputStream()) {
+            return Optional.of(input.readAllBytes());
+        } catch (java.io.FileNotFoundException ignored) {
+            // Continue with the configured synthesis engine when there is no matching recording.
+        } catch (IOException failure) {
+            return Optional.empty();
+        }
         var cached = cache(stimulus);
         if (cached.isPresent() || !engineEnabled() || !canSynthesize(stimulus) || !synthesisSlots.tryAcquire()) {
             return cached;
@@ -121,10 +129,17 @@ public class ListeningAudio {
     }
 
     private String key(Stimulus stimulus) {
+        return digest("espeak-ng|" + engineVersion + "|" + VOICE + "|zh-CN|" + stimulus.textContent());
+    }
+
+    private ClassPathResource recording(Stimulus stimulus) {
+        return new ClassPathResource("listening/" + digest(stimulus.textContent()) + ".wav");
+    }
+
+    private String digest(String value) {
         try {
-            var material = "espeak-ng|" + engineVersion + "|" + VOICE + "|zh-CN|" + stimulus.textContent();
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(material.getBytes(StandardCharsets.UTF_8)));
+                .digest(value.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException impossible) {
             throw new IllegalStateException(impossible);
         }
