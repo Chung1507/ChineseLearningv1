@@ -50,6 +50,16 @@ public class AttemptController {
         return attempts.retry(token, id, input);
     }
 
+    record WrongRetry(java.util.Set<UUID> acceptedUnavailableIds) {}
+
+    @PostMapping("/{id}/retry-wrong")
+    @ResponseStatus(HttpStatus.CREATED)
+    public AttemptResponse retryWrong(@CookieValue(name = COOKIE_NAME, required = false) String token,
+                                      @PathVariable UUID id, @RequestBody(required = false) WrongRetry retry) {
+        return attempts.retry(token, id, new RetryAttempt(RetryAttempt.Mode.INCORRECT_ONLY,
+            retry == null ? null : retry.acceptedUnavailableIds()));
+    }
+
     @PostMapping("/preview")
     public Availability preview(@CookieValue(name = COOKIE_NAME, required = false) String token,
                                 @Valid @RequestBody PracticeConfiguration config) {

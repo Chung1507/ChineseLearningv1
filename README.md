@@ -76,6 +76,17 @@ Test cần audio từ cache hoặc backend. Xem [báo cáo v0.3](docs/v03-advanc
 Màn hình này có mẫu Excel, chỉnh bản nháp, kiểm tra lỗi theo ô, duyệt câu, xuất bản và hoàn tác.
 [Xem schema Excel và báo cáo nghiệm thu v0.4](docs/v04-content-management-results.md).
 
+## Quản trị hệ thống và quyền xóa dữ liệu
+
+Tài khoản Admin có thể mở **Quản trị hệ thống** để tìm tài khoản, khóa/mở khóa, thu hồi phiên
+và cập nhật giới hạn bài mới hoặc thời hạn lưu dữ liệu. Người dùng quản lý dữ liệu của mình
+ở **Lịch sử bài làm**.
+
+Luồng xóa tài khoản dùng callback Google đã đăng ký `/login/oauth2/code/google`. Để xác thực
+lại, Google OAuth client cần bật trả claim `auth_time` trong cài đặt bảo mật của dự án.
+Ứng dụng chỉ chấp nhận claim xác thực mới của đúng tài khoản.
+[Xem quy tắc, mặc định và nghiệm thu v0.5](docs/v05-system-completion-results.md).
+
 ## Kiểm thử và nghiệm thu T01
 
 - Backend trả HTTP 200 với trường `status` là `UP` ở `GET /actuator/health` khi PostgreSQL hoạt động. Có thể kiểm tra bằng `curl.exe --fail http://127.0.0.1:8080/actuator/health`.

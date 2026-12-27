@@ -22,11 +22,13 @@ class ListeningController {
     private final AttemptService attempts;
     private final ListeningAudio audio;
     private final JdbcClient db;
+    private final tools.jackson.databind.ObjectMapper json;
 
-    ListeningController(AttemptService attempts, ListeningAudio audio, JdbcClient db) {
+    ListeningController(AttemptService attempts, ListeningAudio audio, JdbcClient db, tools.jackson.databind.ObjectMapper json) {
         this.attempts = attempts;
         this.audio = audio;
         this.db = db;
+        this.json = json;
     }
 
     @PostMapping("/api/v1/attempts/{id}/audio/{stimulusId}/play")
@@ -45,10 +47,12 @@ class ListeningController {
         var stimulus = linked ? audio.listening(stimulusId).orElse(null) : null;
         if (stimulus == null) return problem(HttpStatus.NOT_FOUND, "AUDIO_NOT_FOUND", "Không tìm thấy audio.");
         boolean test = "TEST".equals(attempt.getMode());
+        int limit = Math.clamp(json.readTree(attempt.getConfigSnapshot()).path("rules").path("policy").path("testAudioPlays")
+            .asInt(2), 1, 5);
         int played = test ? db.sql("SELECT played FROM attempt_audio_playback WHERE attempt_id = ? AND stimulus_id = ?")
             .param(id).param(stimulusId).query(Integer.class).optional().orElse(0) : 0;
-        if (test && played >= 2) {
-            return problem(HttpStatus.CONFLICT, "AUDIO_LIMIT", "Bạn đã dùng hết hai lượt nghe.");
+        if (test && played >= limit) {
+            return problem(HttpStatus.CONFLICT, "AUDIO_LIMIT", "Bạn đã dùng hết lượt nghe.");
         }
         var rendered = audio.render(stimulus);
         if (attempt.getExpiresAt() != null && !java.time.Instant.now().isBefore(attempt.getExpiresAt())) {
@@ -66,11 +70,11 @@ class ListeningController {
             var count = db.sql("""
                 INSERT INTO attempt_audio_playback(attempt_id, stimulus_id, played) VALUES (?, ?, 1)
                 ON CONFLICT (attempt_id, stimulus_id) DO UPDATE SET played = attempt_audio_playback.played + 1
-                WHERE attempt_audio_playback.played < 2
+                WHERE attempt_audio_playback.played < ?
                 RETURNING played
-                """).param(id).param(stimulusId).query(Integer.class).optional();
-            if (count.isEmpty()) return problem(HttpStatus.CONFLICT, "AUDIO_LIMIT", "Bạn đã dùng hết hai lượt nghe.");
-            response.header("X-Audio-Plays-Remaining", String.valueOf(2 - count.get()));
+                """).param(id).param(stimulusId).param(limit).query(Integer.class).optional();
+            if (count.isEmpty()) return problem(HttpStatus.CONFLICT, "AUDIO_LIMIT", "Bạn đã dùng hết lượt nghe.");
+            response.header("X-Audio-Plays-Remaining", String.valueOf(limit - count.get()));
         }
         attempt.touch(java.time.Instant.now());
         return response.body(rendered.get());

@@ -98,14 +98,24 @@ function PracticeEditor({ attempt, question, reload }: {
   const busyRef = useRef(false)
   const [error, setError] = useState('')
   const [dialog, setDialog] = useState<'submit' | 'cancel' | null>(null)
+  const [advancing, setAdvancing] = useState(false)
   const heading = useRef<HTMLDivElement>(null)
+  const advanceTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const mounted = useRef(false)
   const test = attempt.mode === 'TEST'
   const confirmed = question.status === 'CONFIRMED'
   const confirmedCount = attempt.questions.filter(item =>
     test ? answerValue(item.answer).trim() : item.status === 'CONFIRMED').length
   const remaining = attempt.questions.length - confirmedCount
 
-  useEffect(() => { heading.current?.focus() }, [])
+  useEffect(() => {
+    mounted.current = true
+    heading.current?.focus()
+    return () => {
+      mounted.current = false
+      clearTimeout(advanceTimer.current)
+    }
+  }, [])
 
   function updateQuestion(updated: PracticeQuestion) {
     cache.setQueryData(practiceKey(id), (current: Attempt | undefined) => current && ({
@@ -115,8 +125,14 @@ function PracticeEditor({ attempt, question, reload }: {
 
   const draft = useDraftAnswer(id, question, updateQuestion)
 
+  function stopAutoAdvance() {
+    clearTimeout(advanceTimer.current)
+    setAdvancing(false)
+  }
+
   async function run(action: () => Promise<void>, saveDraft = true) {
     if (busyRef.current || draft.composing) return
+    stopAutoAdvance()
     busyRef.current = true
     setBusy(true)
     setError('')
@@ -145,6 +161,10 @@ function PracticeEditor({ attempt, question, reload }: {
       ...current, questions: current.questions.map(item => item.questionId === question.questionId
         ? { ...item, status: 'CONFIRMED', feedback } : item),
     }))
+    if (mounted.current && !test && feedback.gradingStatus === 'CORRECT' && question.position < attempt.questions.length) {
+      setAdvancing(true)
+      advanceTimer.current = setTimeout(() => void run(() => move(question.position + 1), false), 2000)
+    }
   }
 
   function onDialogOk() {
@@ -230,6 +250,9 @@ function PracticeEditor({ attempt, question, reload }: {
               <Typography.Text>Đáp án đúng: {correctLabel}</Typography.Text>
               {correct && 'strokes' in correct && <StrokeCanvas strokes={correct.strokes} disabled />}
               {feedback.explanation && <Typography.Text>{feedback.explanation}</Typography.Text>}
+              {advancing && <Typography.Text type="secondary" role="status">
+                Tự chuyển sang câu tiếp theo sau 2 giây…
+              </Typography.Text>}
             </Flex>}
           />}
         </Flex>
@@ -250,8 +273,8 @@ function PracticeEditor({ attempt, question, reload }: {
             void cache.invalidateQueries({ queryKey: activePracticeKey })
             navigate('/')
           })}>Lưu và thoát</Button>
-          <Button danger disabled={blocked} onClick={() => setDialog('cancel')}>Hủy bài</Button>
-          <Button type="primary" disabled={blocked} onClick={() => setDialog('submit')}>Nộp bài</Button>
+          <Button danger disabled={blocked} onClick={() => { stopAutoAdvance(); setDialog('cancel') }}>Hủy bài</Button>
+          <Button type="primary" disabled={blocked} onClick={() => { stopAutoAdvance(); setDialog('submit') }}>Nộp bài</Button>
         </Flex>
       </Flex>
       <Modal open={dialog !== null} title={dialog === 'submit' ? 'Nộp bài?' : 'Hủy bài?'}

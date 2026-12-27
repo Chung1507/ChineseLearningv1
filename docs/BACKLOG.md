@@ -52,13 +52,15 @@ Thứ tự đề xuất cho một developer; không ước lượng ngày khi ch
 [Xem schema và kết quả nghiệm thu v0.4](v04-content-management-results.md).
 
 ## v0.5 — System Completion
-| ID | Task | Điều kiện hoàn thành |
-|---|---|---|
-| T26 | Report nâng cao, luyện lại câu sai | theo bài/mục/nhóm; không đánh giá nhóm chưa test; retry tạo attempt mới |
-| T27 | Admin user management | tìm/xem cơ bản, khóa/mở, revoke session; không xem bài riêng |
-| T28 | Settings và snapshot | validate range, audit; không đổi quy tắc attempt đã tạo |
-| T29 | Retention job | xóa đúng hạn theo policy; cascade; chạy lại an toàn; không xóa bank |
-| T30 | Xóa bài/lịch sử/tài khoản | ownership, xác nhận, reauth khi xóa account, revoke session, không xóa Google |
+| ID | Task | Điều kiện hoàn thành | Trạng thái |
+|---|---|---|---|
+| T26 | Report nâng cao, luyện lại câu sai | theo bài/mục/nhóm; không đánh giá nhóm chưa test; retry tạo attempt mới | Báo cáo và retry bài mới PASS |
+| T27 | Admin user management | tìm/xem cơ bản, khóa/mở, revoke session; không xem bài riêng | Quyền quản trị và thu hồi phiên PASS |
+| T28 | Settings và snapshot | validate range, audit; không đổi quy tắc attempt đã tạo | Giới hạn, audit và snapshot PASS |
+| T29 | Retention job | xóa đúng hạn theo policy; cascade; chạy lại an toàn; không xóa bank | Dọn theo hạn, chạy lại và bảo toàn bank PASS |
+| T30 | Xóa bài/lịch sử/tài khoản | ownership, xác nhận, reauth khi xóa account, revoke session, không xóa Google | Quyền xóa, cascade và xác thực mô phỏng PASS. Chờ callback Google thật |
+
+[Xem quyết định nghiệp vụ và kết quả nghiệm thu v0.5](v05-system-completion-results.md).
 
 ## v1.0 — Full MVP
 | ID | Task | Điều kiện hoàn thành |

@@ -292,7 +292,8 @@ class ContentManagementTests {
         var identity = new DefaultOidcUser(authorities, token);
         var registered = accounts.register(identity);
         if (admin) db.update("UPDATE app_user SET role = 'ADMIN' WHERE id = ?", registered.id());
-        var auth = new OAuth2AuthenticationToken(identity, authorities, "google");
+        var stamped = new Accounts.SessionIdentity(identity, accounts.find(identity, false).orElseThrow());
+        var auth = new OAuth2AuthenticationToken(stamped, authorities, "google");
         var session = new MockHttpSession(context.getServletContext());
         session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, new SecurityContextImpl(auth));
         return new Admin(registered.id(), session);

@@ -19,13 +19,16 @@ class AccountController {
     }
 
     record Profile(String displayName, String email, String role) {}
-    record Session(boolean googleEnabled, Profile user) {}
+    record Session(boolean googleEnabled, Profile user, boolean deletionVerified) {}
 
     @GetMapping("/api/v1/me")
-    ResponseEntity<Session> me() {
-        var profile = accounts.current(false).map(user ->
+    ResponseEntity<Session> me(jakarta.servlet.http.HttpServletRequest request) {
+        var account = accounts.current(false);
+        var profile = account.map(user ->
             new Profile(user.displayName(), user.email(), user.role())).orElse(null);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-            .body(new Session(registrations.getIfAvailable() != null, profile));
+            .body(new Session(registrations.getIfAvailable() != null, profile, account.map(user ->
+                com.chineselearning.common.Reauthentication.granted(request.getSession(false), user, java.time.Instant.now()))
+                .orElse(false)));
     }
 }

@@ -9,6 +9,7 @@ export type Breakdown = {
   id: string
   label: string
   questionCount: number
+  gradedCount: number
   earnedScore: number
   maxScore: number
   scorePercentage: number
@@ -60,10 +61,11 @@ export async function retryAttempt(id: string, mode: RetryMode, acceptedUnavaila
   attemptId: string
 }> {
   const session = await initializeGuestSession()
-  return (await apiRequest(`/attempts/${encodeURIComponent(id)}/retry`, undefined, {
+  const action = mode === 'INCORRECT_ONLY' ? 'retry-wrong' : 'retry'
+  return (await apiRequest(`/attempts/${encodeURIComponent(id)}/${action}`, undefined, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', [session.csrfHeaderName]: session.csrfToken },
-    body: JSON.stringify({ mode, acceptedUnavailableIds }),
+    body: JSON.stringify(mode === 'INCORRECT_ONLY' ? { acceptedUnavailableIds } : { mode, acceptedUnavailableIds }),
   })).json()
 }
 

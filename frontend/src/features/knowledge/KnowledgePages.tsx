@@ -6,6 +6,10 @@ import { lessonQuery, lessonsQuery, levelsQuery, knowledgeItemsQuery, type ItemK
 
 const { Title, Text } = Typography
 
+function normalizeLessonSearch(value: string) {
+  return value.toLocaleLowerCase('vi').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd')
+}
+
 function QueryContent({
   pending, error, retry, children,
 }: {
@@ -39,30 +43,24 @@ export function LevelsPage({ selectedIds, setSelected }: {
   return (
     <>
       <div className="section-heading">
-        <div>
-          <h2 id="hsk-heading">Học theo cấp độ HSK</h2>
-          <p>Mở bài học hoặc chọn cấp độ để luyện tập.</p>
-        </div>
+        <h2 id="hsk-heading">Học theo cấp độ HSK</h2>
       </div>
       <QueryContent pending={levels.isPending} error={levels.error} retry={levels.refetch}>
         {levels.data?.length ? (
-          <Row gutter={[16, 16]}>
+          <ul className="hsk-levels">
             {levels.data.map(level => (
-              <Col key={level.id} xs={24} sm={levels.data.length === 1 ? 24 : 12}>
-                <Card className={levels.data.length === 1 ? 'library-card featured-level' : 'library-card'} data-selected={selectedIds.has(level.id)}>
-                  <span className="level-mark" aria-hidden="true">{level.levelNo}</span>
-                  <Title level={3} className="card-title">{level.name}</Title>
-                  <div className="library-actions">
-                    <Checkbox checked={selectedIds.has(level.id)}
-                      onChange={event => setSelected(level.id, event.target.checked, level.name)}>
-                      Chọn {level.name}
-                    </Checkbox>
-                    <Link to={`/levels/${level.id}/lessons`}>Xem bài học <span aria-hidden="true">→</span></Link>
-                  </div>
-                </Card>
-              </Col>
+              <li key={level.id} className="hsk-level" data-selected={selectedIds.has(level.id)}>
+                <Link className="hsk-level-link" to={`/levels/${level.id}/lessons`}>
+                  <strong>{level.name}</strong>
+                  <span>Xem bài học <span aria-hidden="true">→</span></span>
+                </Link>
+                <Checkbox checked={selectedIds.has(level.id)} aria-label={`Chọn ${level.name} để luyện tập`}
+                  onChange={event => setSelected(level.id, event.target.checked, level.name)}>
+                  Chọn để luyện tập
+                </Checkbox>
+              </li>
             ))}
-          </Row>
+          </ul>
         ) : <Empty description="Chưa có cấp độ HSK." />}
       </QueryContent>
     </>
@@ -78,39 +76,52 @@ export function LessonsPage({
   const { levelId = '' } = useParams()
   const levels = useQuery(levelsQuery)
   const lessons = useQuery(lessonsQuery(levelId))
-  const levelName = levels.data?.find(level => level.id === levelId)?.name
+  const level = levels.data?.find(level => level.id === levelId)
+  const [search, setSearch] = useState({ levelId, text: '' })
+  const filter = search.levelId === levelId ? search.text : ''
+  const keyword = normalizeLessonSearch(filter.trim())
+  const allLessons = lessons.data ?? []
+  const visibleLessons = allLessons.filter(lesson =>
+    normalizeLessonSearch(`Bài ${lesson.lessonNo} ${lesson.title}`).includes(keyword))
 
   return (
-    <>
+    <section className="hsk-lessons">
       <Link className="back-link" to="/#hsk"><span aria-hidden="true">← </span>Tất cả cấp độ</Link>
-      <Title level={1}>{levelName ? `Bài học ${levelName}` : 'Bài học'}</Title>
+      <header className="hsk-lessons-header">
+        <Title level={1}>{level ? `Bài học ${level.name}` : 'Bài học'}</Title>
+        {lessons.data && <p>{allLessons.length} bài học</p>}
+        {level && <Flex className="hsk-study-links" wrap gap={8}>
+          <Link className="action-link hero-secondary" to={`/hsk/${level.levelNo}/skills`}>Chữ Hán</Link>
+        </Flex>}
+        <span aria-hidden="true" lang="zh-Hans">学</span>
+      </header>
       <QueryContent pending={lessons.isPending} error={lessons.error} retry={lessons.refetch}>
-        {lessons.data?.length ? (
-          <Row gutter={[16, 16]}>
-            {lessons.data.map(lesson => (
-              <Col key={lesson.id} xs={24} sm={12}>
-                <Card className="library-card" data-selected={selectedIds.has(lesson.id)}>
-                  <Flex vertical gap={12}>
-                    <span className="lesson-mark">Bài {lesson.lessonNo}</span>
-                    <Title level={3} className="card-title">{lesson.title}</Title>
-                    <div className="library-actions">
-                      <Checkbox
-                        checked={selectedIds.has(lesson.id)}
-                        onChange={event => setSelected(lesson.id, event.target.checked, lesson.title)}
-                        aria-label={`Chọn bài ${lesson.title}`}
-                      >
-                        Chọn bài
-                      </Checkbox>
-                      <Link to={`/lessons/${lesson.id}`}>Mở bài học <span aria-hidden="true">→</span></Link>
-                    </div>
-                  </Flex>
-                </Card>
-              </Col>
-            ))}
-          </Row>
+        {allLessons.length ? (
+          <>
+            <Input className="hsk-lesson-search" aria-label="Tìm bài học" placeholder="Tìm theo số bài hoặc tên bài"
+              allowClear value={filter} onChange={event => setSearch({ levelId, text: event.target.value })} />
+            {visibleLessons.length ? (
+              <ol className="hsk-lesson-list">
+                {visibleLessons.map(lesson => (
+                  <li key={lesson.id} className="hsk-lesson" data-selected={selectedIds.has(lesson.id)}>
+                    <Link className="hsk-lesson-link" to={`/lessons/${lesson.id}`}>
+                      <span className="hsk-lesson-number">Bài {lesson.lessonNo}</span>
+                      <strong>{lesson.title}</strong>
+                      <span aria-hidden="true" className="hsk-lesson-arrow">→</span>
+                    </Link>
+                    <Checkbox checked={selectedIds.has(lesson.id)}
+                      onChange={event => setSelected(lesson.id, event.target.checked, lesson.title)}
+                      aria-label={`Chọn bài ${lesson.lessonNo} để luyện tập`}>
+                      Luyện tập
+                    </Checkbox>
+                  </li>
+                ))}
+              </ol>
+            ) : <Empty description="Không tìm thấy bài học phù hợp." />}
+          </>
         ) : <Empty description="Chưa có bài học ở cấp độ này." />}
       </QueryContent>
-    </>
+    </section>
   )
 }
 

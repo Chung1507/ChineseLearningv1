@@ -77,9 +77,9 @@ public class ResultReportServiceImpl implements ResultReportService {
             question.lessons().forEach(lesson -> add(byLesson, lesson.id().toString(), lesson.title(), question));
             question.items().forEach(item -> {
                 add(byItem, item.id().toString(), item.hanzi() == null ? item.meaningVi() : item.hanzi(), question);
-                if (question.gradingStatus() == GradingStatus.INCORRECT) {
+                if (question.gradingStatus() == GradingStatus.INCORRECT || question.gradingStatus() == GradingStatus.PARTIALLY_CORRECT) {
                     recommendations.putIfAbsent(item.id(), new ResultReport.Recommendation(item,
-                        "Từ vựng liên quan đến câu trả lời sai trong bài này."));
+                        "Mục kiến thức liên quan đến câu chưa đạt điểm tối đa."));
                 }
             });
         }
@@ -102,7 +102,7 @@ public class ResultReportServiceImpl implements ResultReportService {
     private static List<ResultReport.Breakdown> breakdown(Map<String, Totals> totals) {
         return totals.entrySet().stream().map(entry -> {
             var total = entry.getValue();
-            return new ResultReport.Breakdown(entry.getKey(), total.label, total.count, total.earned, total.maximum,
+            return new ResultReport.Breakdown(entry.getKey(), total.label, total.count, total.graded, total.earned, total.maximum,
                 percentage(total.earned, total.maximum));
         }).toList();
     }
@@ -120,6 +120,7 @@ public class ResultReportServiceImpl implements ResultReportService {
     private static final class Totals {
         private final String label;
         private int count;
+        private int graded;
         private BigDecimal earned = BigDecimal.ZERO;
         private BigDecimal maximum = BigDecimal.ZERO;
 
@@ -127,6 +128,7 @@ public class ResultReportServiceImpl implements ResultReportService {
 
         private void add(ResultReport.Review question) {
             count++;
+            if (question.gradingStatus() != GradingStatus.UNANSWERED) graded++;
             earned = earned.add(question.earnedScore());
             maximum = maximum.add(question.maxScore());
         }

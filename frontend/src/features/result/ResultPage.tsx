@@ -18,7 +18,8 @@ const typeLabels: Record<string, string> = {
 }
 const filters = [
   { label: 'Tất cả', value: 'ALL' }, { label: 'Đúng', value: 'CORRECT' },
-  { label: 'Sai', value: 'INCORRECT' }, { label: 'Chưa trả lời / xác nhận', value: 'UNANSWERED' },
+  { label: 'Sai', value: 'INCORRECT' }, { label: 'Đúng một phần', value: 'PARTIALLY_CORRECT' },
+  { label: 'Chưa trả lời / xác nhận', value: 'UNANSWERED' },
 ] as const
 type Filter = typeof filters[number]['value']
 const dateFormat = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
@@ -40,7 +41,8 @@ function BreakdownCard({ title, rows, types = false }: { title: string; rows: Br
           <Typography.Text strong>{types ? typeLabels[row.label] ?? row.label : row.label}</Typography.Text>
           <Typography.Text>{row.questionCount} câu · {row.earnedScore}/{row.maxScore} điểm</Typography.Text>
         </Flex>
-        <Progress percent={row.scorePercentage} aria-label={types ? typeLabels[row.label] : row.label} />
+        {row.gradedCount === 0 ? <Typography.Text type="secondary">Chưa có đáp án được chấm</Typography.Text>
+          : <Progress percent={row.scorePercentage} aria-label={types ? typeLabels[row.label] : row.label} />}
       </div>)}
     </Flex> : <Empty description="Chưa có dữ liệu cho mục này." image={Empty.PRESENTED_IMAGE_SIMPLE} />}
   </Card>
@@ -130,7 +132,7 @@ export function ResultPage() {
       </Flex>
     </Card>
     <Flex gap={12} align="center" wrap>
-      <Button type="primary" disabled={busy || report.incorrect === 0} onClick={() => void retry('INCORRECT_ONLY')}>
+      <Button type="primary" disabled={busy || report.incorrect + report.partiallyCorrect === 0} onClick={() => void retry('INCORRECT_ONLY')}>
         Luyện lại câu sai
       </Button>
       <Button disabled={busy} onClick={() => void retry('ALL_QUESTIONS')}>Làm lại toàn bộ đề</Button>
@@ -146,7 +148,7 @@ export function ResultPage() {
       <Col xs={24} md={12}><BreakdownCard title="Theo bài học" rows={report.byLesson} /></Col>
     </Row>
     {!!report.byItem.length && <BreakdownCard title="Theo mục kiến thức" rows={report.byItem} />}
-    <Card title="Từ vựng cần ôn tập">
+    <Card title="Mục kiến thức cần ôn tập">
       {report.recommendations.length ? <Flex vertical gap={12}>
         {report.recommendations.map(({ item, reason }) => <Flex key={item.id} vertical gap={2}>
           <Typography.Text strong>
@@ -155,7 +157,7 @@ export function ResultPage() {
           </Typography.Text>
           <Typography.Text type="secondary">{reason}</Typography.Text>
         </Flex>)}
-      </Flex> : <Empty description="Bài này chưa có từ vựng cần ôn từ các câu sai." image={Empty.PRESENTED_IMAGE_SIMPLE} />}
+      </Flex> : <Empty description="Chưa có mục kiến thức liên quan đến câu cần luyện lại." image={Empty.PRESENTED_IMAGE_SIMPLE} />}
     </Card>
     <Card title="Xem lại câu hỏi">
       <Flex vertical gap={12}>

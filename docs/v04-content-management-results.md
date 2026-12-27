@@ -55,3 +55,9 @@ Mẫu do trang quản trị phát hành có đủ 10 sheet theo đúng tên và 
 - Chromium desktop với ứng dụng thật và phiên Admin kiểm thử. Guest bị chặn. Tải mẫu, từ chối tệp có công thức, nhập tệp hợp lệ, duyệt từng câu và hàng loạt, xuất bản thay phạm vi, bổ sung, hoàn tác, sao chép, sửa và xóa bản nháp đều đạt.
 - Flyway V3 áp dụng thành công trên bản sao PostgreSQL 18.1 đã chạy v0.3.
 - Frontend build và lint đạt. Màn hình CMS tải theo route. Vite vẫn báo bundle chính vượt ngưỡng cảnh báo 500 kB.
+
+## Bổ sung bộ lọc duyệt câu hỏi
+
+- Có thể kết hợp bài học, nhóm kiến thức và trạng thái. Ô tìm kiếm khớp mã câu hoặc nội dung và hỗ trợ gõ tiếng Việt không dấu. Đổi bộ lọc xóa các ô chọn cũ và đưa bảng về trang đầu.
+- **Duyệt theo bộ lọc** hiện số câu sẽ duyệt trên mọi trang của kết quả, gồm câu chờ duyệt và câu từng bị từ chối. Hộp xác nhận báo số câu sẽ được duyệt lại. Câu đã duyệt và câu đã xuất bản giữ nguyên trạng thái.
+- Chromium với API mô phỏng đã kiểm tra tìm kiếm, kết hợp bộ lọc, hủy xác nhận, gửi đúng 11 mã câu trên hai trang, giữ nguyên các câu ngoài phạm vi và xóa bộ lọc. Build và lint đạt.

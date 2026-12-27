@@ -42,7 +42,6 @@ import com.chineselearning.service.QuestionBankService;
 import com.chineselearning.service.TestGenerationService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,7 +54,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class AttemptServiceImpl implements AttemptService {
     private final GuestSessionService guests;
     private final Accounts accounts;
-    private final int activeLimit;
+    private final com.chineselearning.service.SystemSettings settings;
     private final TestGenerationService generation;
     private final AttemptRepository attempts;
     private final AttemptQuestionRepository questions;
@@ -68,13 +67,13 @@ public class AttemptServiceImpl implements AttemptService {
     private final com.chineselearning.service.ListeningAudio audio;
 
     public AttemptServiceImpl(GuestSessionService guests, Accounts accounts,
-                              @Value("${app.attempt.active-limit:10}") int activeLimit, TestGenerationService generation,
+                              com.chineselearning.service.SystemSettings settings, TestGenerationService generation,
                               AttemptRepository attempts, AttemptQuestionRepository questions,
                               QuestionVersionRepository versions, ObjectMapper json, AttemptAnswerRepository answers,
                               GradingService grading, AttemptMapper mapper, QuestionBankService bank, com.chineselearning.service.ListeningAudio audio) {
         this.guests = guests;
         this.accounts = accounts;
-        this.activeLimit = Math.clamp(activeLimit, 1, 10);
+        this.settings = settings;
         this.generation = generation;
         this.attempts = attempts;
         this.questions = questions;
@@ -91,8 +90,10 @@ public class AttemptServiceImpl implements AttemptService {
     @Transactional(noRollbackFor = AttemptClosed.class)
     public AttemptResponse create(String guestToken, PracticeConfiguration config) {
         var owner = owner(guestToken);
-        enforceActiveLimit(owner);
-        return persist(owner, config.mode(), config.durationMinutes(), json.writeValueAsString(config), generation.generate(config));
+        var policy = settings.read(false);
+        checkLimits(config.questionCount(), config.durationMinutes(), policy.policy());
+        enforceActiveLimit(owner, policy.policy().activeAttemptLimit());
+        return persist(owner, config.mode(), config.durationMinutes(), json.valueToTree(config), generation.generate(config), policy);
     }
 
     @Override
@@ -103,7 +104,8 @@ public class AttemptServiceImpl implements AttemptService {
         if (!original.hasResult()) {
             throw error(HttpStatus.CONFLICT, "RESULT_NOT_READY", "Hãy nộp bài trước khi luyện lại.");
         }
-        enforceActiveLimit(owner);
+        var policy = settings.read(false);
+        enforceActiveLimit(owner, policy.policy().activeAttemptLimit());
         var rows = questions.findAllByAttemptIdOrderByPosition(id);
         var saved = answersFor(rows);
         var pinned = versions.findAllById(rows.stream().map(AttemptQuestion::getQuestionVersionId).toList()).stream()
@@ -112,7 +114,7 @@ public class AttemptServiceImpl implements AttemptService {
         for (var row : rows) {
             var answer = saved.get(row.getId());
             if (input.mode() == RetryAttempt.Mode.ALL_QUESTIONS
-                || (answer != null && answer.isConfirmed() && answer.getGradingStatus() == GradingStatus.INCORRECT)) {
+                || (answer != null && answer.isConfirmed() && (answer.getGradingStatus() == GradingStatus.INCORRECT || answer.getGradingStatus() == GradingStatus.PARTIALLY_CORRECT))) {
                 requested.add(pinned.get(row.getQuestionVersionId()));
             }
         }
@@ -151,10 +153,11 @@ public class AttemptServiceImpl implements AttemptService {
         config.put("mode", "PRACTICE");
         config.remove("durationMinutes");
         config.remove("allocation");
-        return persist(owner, "PRACTICE", null, json.writeValueAsString(config), selected);
+        checkLimits(selected.size(), null, policy.policy());
+        return persist(owner, "PRACTICE", null, config, selected, policy);
     }
 
-    private void enforceActiveLimit(Owner owner) {
+    private void enforceActiveLimit(Owner owner, int activeLimit) {
         var active = activeAttempts(owner);
         int limit = owner.user() ? activeLimit : 1;
         if (active.size() >= limit) {
@@ -176,13 +179,14 @@ public class AttemptServiceImpl implements AttemptService {
         return active.stream().filter(attempt -> "IN_PROGRESS".equals(attempt.getStatus())).toList();
     }
 
-    private AttemptResponse persist(Owner owner, String mode, Integer durationMinutes, String config,
-                                    List<QuestionResponse> selected) {
+    private AttemptResponse persist(Owner owner, String mode, Integer durationMinutes, ObjectNode config,
+                                    List<QuestionResponse> selected, com.chineselearning.service.SystemSettings.Snapshot policy) {
         var versionIds = selected.stream().map(QuestionResponse::questionVersionId).toArray(UUID[]::new);
         var labels = versions.findContextLabels(versionIds).stream()
             .collect(Collectors.toMap(ContextLabels::getVersionId, ContextLabels::getLabels));
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        var attempt = new Attempt(owner.user() ? null : owner.id(), mode, config, selected.size(), now);
+        config.set("rules", json.valueToTree(policy));
+        var attempt = new Attempt(owner.user() ? null : owner.id(), mode, json.writeValueAsString(config), selected.size(), now);
         if (owner.user()) {
             attempt.claim(owner.id());
         }
@@ -205,6 +209,7 @@ public class AttemptServiceImpl implements AttemptService {
     @Transactional(noRollbackFor = AttemptClosed.class)
     public AttemptResponse.Availability preview(String token, PracticeConfiguration config) {
         owner(token);
+        checkLimits(config.questionCount(), config.durationMinutes(), settings.read(false).policy());
         return generation.preview(config);
     }
 
@@ -316,6 +321,20 @@ public class AttemptServiceImpl implements AttemptService {
         attempt.cancel(requireInProgress(attempt));
     }
 
+    private static void checkLimits(int questionCount, Integer durationMinutes, com.chineselearning.service.SystemSettings.Policy policy) {
+        if (questionCount > policy.maxQuestions() || (durationMinutes != null && durationMinutes > policy.maxTestMinutes())) {
+            var failure = error(HttpStatus.UNPROCESSABLE_CONTENT, "SYSTEM_ATTEMPT_LIMIT", "Số câu hoặc thời gian vượt giới hạn hiện hành.");
+            failure.getBody().setProperty("maxQuestions", policy.maxQuestions());
+            failure.getBody().setProperty("maxTestMinutes", policy.maxTestMinutes());
+            throw failure;
+        }
+    }
+
+    @Override
+    public void expireScheduled(UUID ownerId, boolean user) {
+        activeAttempts(new Owner(ownerId, user));
+    }
+
     private void expireIfDue(Attempt attempt) {
         if ("IN_PROGRESS".equals(attempt.getStatus()) && attempt.getExpiresAt() != null
             && !Instant.now().isBefore(attempt.getExpiresAt())) {
@@ -381,7 +400,7 @@ public class AttemptServiceImpl implements AttemptService {
         var guest = guests.resolveCurrentGuestId(token).orElseThrow(AttemptServiceImpl::notFound);
         var attempt = owned(new Owner(guest, false), id);
         requireInProgress(attempt);
-        enforceActiveLimit(new Owner(account.id(), true));
+        enforceActiveLimit(new Owner(account.id(), true), settings.read(false).policy().activeAttemptLimit());
         requireInProgress(attempt);
         attempt.claim(account.id());
         return detail(attempt);

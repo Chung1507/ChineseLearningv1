@@ -176,7 +176,8 @@ class AccountAttemptTests {
     }
 
     private MockHttpSession authenticated(OidcUser identity) {
-        var auth = new OAuth2AuthenticationToken(identity, identity.getAuthorities(), "google");
+        var stamped = new Accounts.SessionIdentity(identity, accounts.find(identity, false).orElseThrow());
+        var auth = new OAuth2AuthenticationToken(stamped, identity.getAuthorities(), "google");
         var session = new MockHttpSession(context.getServletContext());
         session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, new SecurityContextImpl(auth));
         return session;

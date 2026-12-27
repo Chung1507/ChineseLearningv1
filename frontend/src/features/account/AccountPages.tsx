@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Alert, Button, Card, Dropdown, Empty, Flex, Skeleton, Tag, Typography } from 'antd'
+import { Alert, Button, Card, Dropdown, Empty, Flex, Modal, Skeleton, Tag, Typography } from 'antd'
 import { Link, useSearchParams } from 'react-router'
 import { apiRequest } from '../../lib/api'
+import { settingsQuery, writeSystem } from '../../lib/systemApi'
 import { initializeGuestSession } from '../../lib/guestSession'
 import { activePracticeKey, practiceKey } from '../practice/practiceApi'
 
@@ -48,21 +49,23 @@ export function AccountNav() {
   }
 
   if (account.isError) return <Button size="small" onClick={() => void account.refetch()}>Tải lại tài khoản</Button>
-  if (!account.data?.user) return account.data?.googleEnabled
-    ? <a className="sign-in-link" href="/oauth2/authorization/google">Đăng nhập với Google <span aria-hidden="true">↗</span></a> : null
+  if (!account.data?.user) return null
   const { user } = account.data
   const name = user.displayName || user.email || 'Tài khoản Google'
   return <div className="account-menu">
     <Dropdown trigger={['click']} placement="bottomRight" menu={{ items: [
       { key: 'history', label: <Link to="/history">Lịch sử bài làm</Link> },
-      ...(user.role === 'ADMIN' ? [{ key: 'admin', label: <Link to="/admin/content">Quản trị nội dung</Link> }] : []),
+      ...(user.role === 'ADMIN' ? [
+        { key: 'admin', label: <Link to="/admin/content">Quản trị nội dung</Link> },
+        { key: 'system', label: <Link to="/admin/system">Quản trị hệ thống</Link> },
+      ] : []),
       { type: 'divider' },
       { key: 'logout', label: 'Đăng xuất', danger: true, disabled: busy, onClick: () => void logout() },
     ] }}>
       <Button className="account-trigger" aria-haspopup="menu" aria-label={`Tài khoản ${name}`} loading={busy}>
         <span className="account-initial" aria-hidden="true">{Array.from(name)[0].toLocaleUpperCase('vi')}</span>
         <span className="account-name">{name}</span>
-        <span aria-hidden="true">⌄</span>
+        <span className="account-chevron" aria-hidden="true" />
       </Button>
     </Dropdown>
     {error && <Alert className="account-error" type="error" title={error} />}
@@ -71,7 +74,6 @@ export function AccountNav() {
 
 export function AccountHome() {
   const account = useAccount()
-  const [search, setSearch] = useSearchParams()
   const cache = useQueryClient()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -104,8 +106,6 @@ export function AccountHome() {
   }
 
   return <>
-    {search.get('login') === 'failed' && <Alert type="error" title="Không thể đăng nhập với Google."
-      closable onClose={() => setSearch({}, { replace: true })} />}
     {guest.isError && <Alert type="error" title={guest.error.message}
       action={<Button onClick={() => void guest.refetch()}>Kiểm tra lại</Button>} />}
     {guest.data && <Alert type="info" title="Trình duyệt này có bài khách đang làm."
@@ -116,6 +116,32 @@ export function AccountHome() {
 
 export function HistoryPage() {
   const account = useAccount()
+  const [search, setSearch] = useSearchParams()
+  const [deletingAccount, setDeletingAccount] = useState(false)
+  const [working, setWorking] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
+  const policy = useQuery(settingsQuery)
+
+  async function runDelete() {
+    if (!deletingAccount || working) return
+    setWorking(true)
+    setDeleteError('')
+    try {
+      if (!account.data?.deletionVerified) {
+        const response = await writeSystem<{ authorizationUrl: string }>('/me/delete-reauth', 'POST')
+        window.location.assign(response.authorizationUrl)
+        return
+      }
+      await writeSystem('/me', 'DELETE', { confirmation: 'DELETE_ACCOUNT' })
+      window.location.replace('/')
+    } catch (failure) {
+      setDeletingAccount(false)
+      setDeleteError(failure instanceof Error ? failure.message : 'Không thể xóa dữ liệu.')
+      void account.refetch()
+    } finally {
+      setWorking(false)
+    }
+  }
   const [page, setPage] = useState(0)
   const [status, setStatus] = useState<Entry['status'] | ''>('')
   const history = useQuery({
@@ -131,11 +157,21 @@ export function HistoryPage() {
 
   if (account.isPending) return <Skeleton active />
   if (account.isError) return <Alert type="error" title={account.error.message} />
-  if (!account.data?.user) return <Alert type="info" title="Đăng nhập để xem lịch sử."
+  if (!account.data?.user) return <Alert type="info" title={search.get('reauth') === 'failed'
+    ? 'Xác thực lại không thành công. Hãy đăng nhập bằng đúng tài khoản.' : 'Đăng nhập để xem lịch sử.'}
     action={account.data?.googleEnabled && <a href="/oauth2/authorization/google">Đăng nhập với Google</a>} />
   return <Flex vertical gap={12} className="history-page">
     <Link className="back-link" to="/"><span aria-hidden="true">← </span>Về trang chủ</Link>
     <Typography.Title level={1}>Lịch sử bài làm</Typography.Title>
+    {search.get('reauth') === 'failed' && <Alert type="error" title="Google chưa xác nhận đăng nhập mới."
+      closable onClose={() => setSearch({}, { replace: true })} />}
+    {account.data.deletionVerified && <Alert type="success" title="Đã xác thực lại. Bạn có thể xác nhận xóa tài khoản." />}
+    {deleteError && <Alert type="error" title={deleteError} />}
+    {policy.data && <Typography.Text type="secondary">Bài hoàn thành được lưu {policy.data.policy.completedDays} ngày.
+      Bài bỏ dở được lưu {policy.data.policy.inactiveDays} ngày kể từ lần hoạt động cuối.</Typography.Text>}
+    <Flex gap={8} wrap>
+      <Button danger onClick={() => setDeletingAccount(true)}>Xóa tài khoản ứng dụng</Button>
+    </Flex>
     <label>Trạng thái{' '}
       <select value={status} onChange={event => { setStatus(event.target.value as Entry['status'] | ''); setPage(0) }}>
         <option value="">Tất cả</option>
@@ -156,6 +192,12 @@ export function HistoryPage() {
         {['SUBMITTED', 'EXPIRED'].includes(entry.status) && <Link to={`/practice/${entry.attemptId}/result`}>Xem kết quả</Link>}
       </Flex>
     </Card>)}
+    <Modal open={deletingAccount} title="Xóa tài khoản ứng dụng?"
+      okText={!account.data.deletionVerified ? 'Xác thực lại bằng Google' : 'Xác nhận xóa'}
+      cancelText="Quay lại" okButtonProps={{ danger: true }} confirmLoading={working}
+      onOk={() => void runDelete()} onCancel={() => { if (!working) setDeletingAccount(false) }}>
+      Tài khoản và bài làm trên ChineseLearning sẽ bị xóa. Tài khoản Google của bạn vẫn sử dụng được.
+    </Modal>
     {(page > 0 || history.data?.hasNext) && <Flex gap={8}>
       <Button disabled={page === 0 || history.isFetching} onClick={() => setPage(page - 1)}>Trang trước</Button>
       <Button disabled={!history.data?.hasNext || history.isFetching} onClick={() => setPage(page + 1)}>Trang sau</Button>

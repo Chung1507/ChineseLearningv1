@@ -11,6 +11,8 @@ import com.chineselearning.dto.response.AttemptDetail;
 import com.chineselearning.dto.response.AttemptResponse;
 
 public interface AttemptService {
+    // Internal maintenance entry point. The caller holds the owner row lock within a transaction.
+    void expireScheduled(UUID ownerId, boolean user);
     Attempt owned(String token, UUID id);
     Optional<UUID> guestActive(String token);
     AttemptDetail claim(String token, UUID id);

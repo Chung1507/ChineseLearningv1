@@ -18,7 +18,7 @@ public record ResultReport(
 ) {
     public record Lesson(UUID id, String title, String levelName) {}
     public record Item(UUID id, String hanzi, String pinyin, String meaningVi) {}
-    public record Breakdown(String id, String label, int questionCount, BigDecimal earnedScore,
+    public record Breakdown(String id, String label, int questionCount, int gradedCount, BigDecimal earnedScore,
                             BigDecimal maxScore, BigDecimal scorePercentage) {}
     public record Recommendation(Item item, String reason) {}
     public record Review(UUID questionId, int position, QuestionResponse content, JsonNode userAnswer,

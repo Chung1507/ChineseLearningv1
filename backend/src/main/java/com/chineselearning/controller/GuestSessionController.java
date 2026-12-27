@@ -21,16 +21,16 @@ public class GuestSessionController {
     public static final String COOKIE_NAME = "CL_GUEST";
 
     private final GuestSessionService sessionService;
-    private final Duration idleTimeout;
+    private final com.chineselearning.service.SystemSettings settings;
     private final boolean secureCookie;
 
     public GuestSessionController(
         GuestSessionService sessionService,
-        @Value("${app.guest-session.idle-timeout}") Duration idleTimeout,
+        com.chineselearning.service.SystemSettings settings,
         @Value("${server.servlet.session.cookie.secure:false}") boolean secureCookie
     ) {
         this.sessionService = sessionService;
-        this.idleTimeout = idleTimeout;
+        this.settings = settings;
         this.secureCookie = secureCookie;
     }
 
@@ -46,7 +46,7 @@ public class GuestSessionController {
             .sameSite("Lax")
             .secure(secureCookie)
             .path("/")
-            .maxAge(idleTimeout)
+            .maxAge(Duration.ofDays(settings.read(false).policy().guestDays()))
             .build();
 
         var body = new GuestSessionResponse(csrf.getHeaderName(), csrf.getToken());
